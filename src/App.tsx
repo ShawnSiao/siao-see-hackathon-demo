@@ -2,6 +2,7 @@ import {
   Aperture,
   Check,
   CircleAlert,
+  CircleHelp,
   CircleDot,
   Code2,
   ExternalLink,
@@ -27,7 +28,9 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -49,6 +52,138 @@ type CanvasAspect = "16:9" | "9:16";
 type CanvasBackground = "graphite" | "gradient" | "grid";
 
 const DURATION_MS = 18_000;
+const TOUR_STORAGE_KEY = "siaosee-hackathon-tour-v2";
+const CAMERA_SELECTED_EVENT = "siaosee:camera-selected";
+const CAMERA_EDITED_EVENT = "siaosee:camera-edited";
+
+type TourMode = "chooser" | "highlights" | "workflow";
+type TourAdvance = "click" | "camera-selected" | "camera-edited";
+
+type TourStep = {
+  stage: Stage;
+  target?: string;
+  title: string;
+  description: string;
+  instruction?: string;
+  kind: "action" | "info" | "complete";
+  advanceOn?: TourAdvance;
+};
+
+const HIGHLIGHT_TOUR_STEPS: TourStep[] = [
+  {
+    kind: "action",
+    stage: "editor",
+    target: "preview-play",
+    title: "播放自动镜头",
+    description:
+      "预览会根据点击与滚动的位置自动缩放并移动焦点。先播放示例，直接查看镜头效果。",
+    instruction: "点击播放按钮",
+  },
+  {
+    kind: "action",
+    stage: "editor",
+    target: "preview-original",
+    title: "对比原始画面",
+    description:
+      "原始录屏保持固定视角。切换后可以直接比较自动镜头为软件演示增加了什么。",
+    instruction: "点击「原始画面」",
+  },
+  {
+    kind: "action",
+    stage: "editor",
+    target: "preset-emphasis",
+    title: "切换镜头风格",
+    description:
+      "「克制」「标准」「强调」使用不同的本地确定性参数。同一组事件可以快速得到不同的镜头语言。",
+    instruction: "点击「强调」",
+  },
+  {
+    kind: "action",
+    stage: "editor",
+    target: "camera-source",
+    title: "查看镜头依据",
+    description:
+      "每个镜头片段都保留来源事件。选中片段后，对应的点击或滚动事件会同步高亮。",
+    instruction: "点击第一个镜头片段",
+    advanceOn: "camera-selected",
+  },
+  {
+    kind: "action",
+    stage: "editor",
+    target: "camera-source",
+    title: "人工修正自动结果",
+    description:
+      "自动生成不是最终限制。片段可以移动，左右把手可以调整镜头持续时间。",
+    instruction: "拖动片段或右侧把手，释放后继续",
+    advanceOn: "camera-edited",
+  },
+  {
+    kind: "action",
+    stage: "editor",
+    target: "canvas-portrait",
+    title: "改成竖屏成片",
+    description:
+      "同一份录制和镜头编辑可以切换为竖屏画布，用于短视频发布。",
+    instruction: "点击「9:16」",
+  },
+  {
+    kind: "complete",
+    stage: "editor",
+    title: "核心亮点已体验",
+    description:
+      "录一次，镜头自动完成；自动结果仍可修改；同一份素材可以适配横屏和竖屏。正式桌面版默认在本机处理，也不会覆盖原始媒体。",
+  },
+];
+
+const WORKFLOW_TOUR_STEPS: TourStep[] = [
+  {
+    kind: "action",
+    stage: "project",
+    target: "project-start",
+    title: "进入模拟录制",
+    description: "赛事版使用内置示例，不读取本机屏幕、麦克风或文件。",
+    instruction: "点击「从模拟录制开始」",
+  },
+  {
+    kind: "action",
+    stage: "recordingSetup",
+    target: "record-start",
+    title: "确认录制设置",
+    description: "选择窗口或显示器，并确认声音与鼠标事件选项。",
+    instruction: "点击「开始模拟录制」",
+  },
+  {
+    kind: "action",
+    stage: "recordingActive",
+    target: "record-stop",
+    title: "停止并生成镜头",
+    description: "停止后，内置点击与滚动事件会生成可编辑的镜头片段。",
+    instruction: "点击红色停止按钮",
+  },
+  {
+    kind: "action",
+    stage: "editor",
+    target: "export-open",
+    title: "进入导出设置",
+    description: "当前镜头、画布和点击高亮会随编辑版本进入导出。",
+    instruction: "点击「导出成片」",
+  },
+  {
+    kind: "action",
+    stage: "export",
+    target: "export-start",
+    title: "模拟导出结果",
+    description: "浏览器只演示进度和结果结构，不生成或下载本地 MP4 文件。",
+    instruction: "点击「开始模拟导出」",
+  },
+  {
+    kind: "complete",
+    stage: "export",
+    title: "完整流程已走完",
+    description:
+      "正式桌面版在本机完成录制、事件采集、自动镜头、人工修正和 MP4 导出。赛事版只复现交互结构。",
+  },
+];
 
 const DEMO_EVENTS: InteractionEvent[] = [
   { id: "event-1", timeMs: 1_900, x: 28, y: 30, kind: "click", label: "选择教程项目" },
@@ -63,15 +198,47 @@ export function App() {
   const [stage, setStage] = useState<Stage>("project");
   const [projectOpen, setProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourSession, setTourSession] = useState(0);
+
+  useEffect(() => {
+    try {
+      setTourOpen(window.localStorage.getItem(TOUR_STORAGE_KEY) !== "complete");
+    } catch {
+      setTourOpen(true);
+    }
+  }, []);
 
   const openProject = (next: Stage = "recordingSetup") => {
     setProjectOpen(true);
     setStage(next);
   };
 
+  const startTour = () => {
+    setStage("project");
+    setProjectOpen(false);
+    setSettingsOpen(false);
+    setTourSession((value) => value + 1);
+    setTourOpen(true);
+  };
+
+  const closeTour = () => {
+    try {
+      window.localStorage.setItem(TOUR_STORAGE_KEY, "complete");
+    } catch {
+      // The guide still closes when storage is unavailable.
+    }
+    setTourOpen(false);
+  };
+
+  const changeTourStage = useCallback((nextStage: Stage) => {
+    setStage(nextStage);
+    setProjectOpen(nextStage !== "project");
+  }, []);
+
   return (
     <main className="app-shell">
-      <Topbar onSettings={() => setSettingsOpen(true)} />
+      <Topbar onSettings={() => setSettingsOpen(true)} onTourStart={startTour} />
       <Rail stage={stage} projectOpen={projectOpen} onNavigate={setStage} />
       <div className="workspace-content">
         <DemoBoundary />
@@ -91,11 +258,24 @@ export function App() {
         {stage === "export" ? <ExportView onBack={() => setStage("editor")} /> : null}
       </div>
       {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
+      {tourOpen ? (
+        <OnboardingTour
+          key={tourSession}
+          onClose={closeTour}
+          onStageChange={changeTourStage}
+        />
+      ) : null}
     </main>
   );
 }
 
-function Topbar({ onSettings }: { onSettings: () => void }) {
+function Topbar({
+  onSettings,
+  onTourStart,
+}: {
+  onSettings: () => void;
+  onTourStart: () => void;
+}) {
   return (
     <header className="topbar">
       <div className="brand-lockup" aria-label="SiaoSee">
@@ -106,6 +286,10 @@ function Topbar({ onSettings }: { onSettings: () => void }) {
         <span className="product-stage">HACKATHON DEMO</span>
       </div>
       <div className="topbar-actions">
+        <Button variant="ghost" aria-label="功能导览" onClick={onTourStart}>
+          <CircleHelp size={16} aria-hidden="true" />
+          <span className="tour-launch-label">功能导览</span>
+        </Button>
         <a
           className="ui-button github-link"
           href="https://github.com/ShawnSiao/siao-see-hackathon-demo"
@@ -193,7 +377,11 @@ function ProjectView({
           再完成光标、背景和横竖屏包装。赛事体验版在浏览器中复现这段工作流程。
         </p>
         <div className="welcome-actions">
-          <Button variant="primary" onClick={() => onOpen("recordingSetup")}>
+          <Button
+            variant="primary"
+            data-tour="project-start"
+            onClick={() => onOpen("recordingSetup")}
+          >
             <CircleDot size={17} />
             从模拟录制开始
           </Button>
@@ -369,7 +557,7 @@ function RecordingSetupView({ onStart }: { onStart: () => void }) {
         <span className="selected-target-summary">
           将模拟录制：<strong>{targets.find((target) => target.id === targetId)?.label}</strong>
         </span>
-        <Button variant="primary" onClick={onStart}>
+        <Button variant="primary" data-tour="record-start" onClick={onStart}>
           <CircleDot size={16} />
           开始模拟录制
         </Button>
@@ -444,7 +632,12 @@ function RecordingActiveView({ onStop, onCancel }: { onStop: () => void; onCance
         <button aria-label={paused ? "继续录制" : "暂停录制"} onClick={() => setPaused((value) => !value)}>
           {paused ? <Play size={18} /> : <Pause size={18} />}
         </button>
-        <button className="stop-button" aria-label="停止录制" onClick={onStop}>
+        <button
+          className="stop-button"
+          data-tour="record-stop"
+          aria-label="停止录制"
+          onClick={onStop}
+        >
           <StopCircle size={19} />
         </button>
         <button aria-label="取消录制" onClick={onCancel}>
@@ -479,13 +672,14 @@ function EditorView({ onExport }: { onExport: () => void }) {
     buildCameraSegments(DEMO_EVENTS, DURATION_MS, "standard"),
   );
   const [selectedId, setSelectedId] = useState<string | null>(segments[0]?.id ?? null);
-  const [currentMs, setCurrentMs] = useState(0);
+  const [currentMs, setCurrentMs] = useState(1_600);
   const [playing, setPlaying] = useState(false);
   const [aspect, setAspect] = useState<CanvasAspect>("16:9");
   const [background, setBackground] = useState<CanvasBackground>("gradient");
   const [shadow, setShadow] = useState(true);
   const [clickHighlight, setClickHighlight] = useState(true);
   const [eventsVisible, setEventsVisible] = useState(true);
+  const [cameraEnabled, setCameraEnabled] = useState(true);
 
   useEffect(() => {
     if (!playing) return;
@@ -518,15 +712,21 @@ function EditorView({ onExport }: { onExport: () => void }) {
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
 
-  const activeCamera = cameraAt(segments, currentMs);
+  const activeCamera = cameraEnabled ? cameraAt(segments, currentMs) : null;
   const activeEvent = DEMO_EVENTS.find((event) => Math.abs(event.timeMs - currentMs) < 280) ?? null;
   const selected = segments.find((segment) => segment.id === selectedId) ?? null;
+  const selectedSourceEvents = useMemo(
+    () => DEMO_EVENTS.filter((event) => selected?.sourceEventIds.includes(event.id)),
+    [selected],
+  );
 
   const applyPreset = (nextPreset: CameraPreset) => {
     const nextSegments = buildCameraSegments(DEMO_EVENTS, DURATION_MS, nextPreset);
     setPreset(nextPreset);
     setSegments(nextSegments);
     setSelectedId(nextSegments[0]?.id ?? null);
+    setCameraEnabled(true);
+    if (nextSegments[0]) setCurrentMs(nextSegments[0].startMs + 320);
   };
 
   const updateSelected = (patch: Partial<CameraSegment>) => {
@@ -558,7 +758,7 @@ function EditorView({ onExport }: { onExport: () => void }) {
             <MousePointer2 size={15} />
             {eventsVisible ? "隐藏事件" : "显示事件"}
           </Button>
-          <Button variant="primary" onClick={onExport}>导出成片</Button>
+          <Button variant="primary" data-tour="export-open" onClick={onExport}>导出成片</Button>
         </div>
       </header>
 
@@ -601,7 +801,12 @@ function EditorView({ onExport }: { onExport: () => void }) {
         <div className="preview-stack">
           <div className="preview-stage" data-aspect={aspect} data-background={background}>
             <div className="preview-background" aria-hidden="true" />
-            <div className="preview-media" data-aspect={aspect} data-shadow={shadow}>
+            <div
+              className="preview-media"
+              data-aspect={aspect}
+              data-shadow={shadow}
+              data-camera-mode={cameraEnabled ? "automatic" : "original"}
+            >
               <div
                 className="preview-media-transform"
                 style={{
@@ -622,11 +827,19 @@ function EditorView({ onExport }: { onExport: () => void }) {
                 <span className="camera-indicator">
                   {activeCamera.scale.toFixed(2)}× · {activeCamera.sourceEventIds.length} 个事件
                 </span>
-              ) : null}
+              ) : cameraEnabled ? (
+                <span className="camera-indicator">自动镜头 · 当前为全景</span>
+              ) : (
+                <span className="camera-indicator is-original">原始画面 · 1.00×</span>
+              )}
             </div>
           </div>
           <div className="playback-bar">
-            <button aria-label={playing ? "暂停预览" : "播放预览"} onClick={() => setPlaying((value) => !value)}>
+            <button
+              data-tour="preview-play"
+              aria-label={playing ? "暂停预览" : "播放预览"}
+              onClick={() => setPlaying((value) => !value)}
+            >
               {playing ? <Pause size={17} /> : <Play size={17} />}
             </button>
             <span>{formatTime(currentMs)}</span>
@@ -640,6 +853,44 @@ function EditorView({ onExport }: { onExport: () => void }) {
               onChange={(event) => setCurrentMs(Number(event.target.value))}
             />
             <span>{formatTime(DURATION_MS)}</span>
+            <div className="preview-mode-toggle" aria-label="画面对比">
+              <button
+                data-tour="preview-original"
+                aria-pressed={!cameraEnabled}
+                data-selected={!cameraEnabled}
+                onClick={() => setCameraEnabled(false)}
+              >
+                原始画面
+              </button>
+              <button
+                aria-pressed={cameraEnabled}
+                data-selected={cameraEnabled}
+                onClick={() => setCameraEnabled(true)}
+              >
+                自动镜头
+              </button>
+            </div>
+          </div>
+          <div className="mobile-feature-dock" aria-label="移动端镜头控制">
+            <span>镜头</span>
+            <button
+              data-tour="preset-emphasis"
+              aria-label="亮点导览：切换到强调镜头"
+              data-selected={preset === "emphasis"}
+              onClick={() => applyPreset("emphasis")}
+            >
+              强调
+            </button>
+            <span>画布</span>
+            <button
+              data-tour="canvas-portrait"
+              aria-label="亮点导览：切换到 9:16"
+              aria-pressed={aspect === "9:16"}
+              data-selected={aspect === "9:16"}
+              onClick={() => setAspect("9:16")}
+            >
+              9:16
+            </button>
           </div>
         </div>
 
@@ -649,6 +900,7 @@ function EditorView({ onExport }: { onExport: () => void }) {
             {(["restrained", "standard", "emphasis"] as CameraPreset[]).map((value) => (
               <button
                 key={value}
+                data-tour={value === "emphasis" ? "preset-emphasis" : undefined}
                 data-selected={preset === value}
                 onClick={() => applyPreset(value)}
               >
@@ -662,7 +914,14 @@ function EditorView({ onExport }: { onExport: () => void }) {
           <p className="panel-title">画布</p>
           <div className="segmented">
             <button aria-pressed={aspect === "16:9"} data-selected={aspect === "16:9"} onClick={() => setAspect("16:9")}>16:9</button>
-            <button aria-pressed={aspect === "9:16"} data-selected={aspect === "9:16"} onClick={() => setAspect("9:16")}>9:16</button>
+            <button
+              data-tour="canvas-portrait"
+              aria-pressed={aspect === "9:16"}
+              data-selected={aspect === "9:16"}
+              onClick={() => setAspect("9:16")}
+            >
+              9:16
+            </button>
           </div>
           <label>
             背景
@@ -685,6 +944,12 @@ function EditorView({ onExport }: { onExport: () => void }) {
           {selected ? (
             <div className="selected-properties">
               <p><WandSparkles size={15} />自动镜头</p>
+              <div className="selected-source">
+                <span>镜头依据</span>
+                <strong>
+                  {selectedSourceEvents.map((event) => event.label).join("、") || "人工镜头"}
+                </strong>
+              </div>
               <label>
                 开始（秒）
                 <input
@@ -736,6 +1001,8 @@ function EditorView({ onExport }: { onExport: () => void }) {
         onSeek={setCurrentMs}
         onSelect={setSelectedId}
         onChange={setSegments}
+        selectedSourceEventIds={selected?.sourceEventIds ?? []}
+        selectedSourceLabel={selectedSourceEvents.map((event) => event.label).join("、")}
       />
     </section>
   );
@@ -749,6 +1016,8 @@ function Timeline({
   onSeek,
   onSelect,
   onChange,
+  selectedSourceEventIds,
+  selectedSourceLabel,
 }: {
   events: InteractionEvent[];
   segments: CameraSegment[];
@@ -757,6 +1026,8 @@ function Timeline({
   onSeek: (value: number) => void;
   onSelect: (id: string) => void;
   onChange: (segments: CameraSegment[]) => void;
+  selectedSourceEventIds: string[];
+  selectedSourceLabel: string;
 }) {
   const laneRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -765,6 +1036,7 @@ function Timeline({
     pointerId: number;
     startX: number;
     original: CameraSegment;
+    hasMoved: boolean;
   } | null>(null);
 
   const beginDrag = (
@@ -775,14 +1047,21 @@ function Timeline({
     event.preventDefault();
     event.stopPropagation();
     onSelect(segment.id);
+    if (mode === "move") onSeek(segment.startMs);
+    if (segment.id === segments[0]?.id) {
+      window.dispatchEvent(new CustomEvent(CAMERA_SELECTED_EVENT));
+    }
     dragRef.current = {
       id: segment.id,
       mode,
       pointerId: event.pointerId,
       startX: event.clientX,
       original: { ...segment, sourceEventIds: [...segment.sourceEventIds] },
+      hasMoved: false,
     };
-    laneRef.current?.setPointerCapture(event.pointerId);
+    if (typeof laneRef.current?.setPointerCapture === "function") {
+      laneRef.current.setPointerCapture(event.pointerId);
+    }
   };
 
   const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -791,6 +1070,7 @@ function Timeline({
     if (!drag || !lane) return;
     const delta = ((event.clientX - drag.startX) / lane.getBoundingClientRect().width) * DURATION_MS;
     const original = drag.original;
+    if (Math.abs(delta) >= 80) drag.hasMoved = true;
 
     onChange(
       segments.map((segment) => {
@@ -809,10 +1089,16 @@ function Timeline({
   };
 
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (dragRef.current && laneRef.current?.hasPointerCapture(event.pointerId)) {
+    const completedEdit = dragRef.current?.hasMoved ?? false;
+    if (
+      dragRef.current &&
+      typeof laneRef.current?.hasPointerCapture === "function" &&
+      laneRef.current.hasPointerCapture(event.pointerId)
+    ) {
       laneRef.current.releasePointerCapture(event.pointerId);
     }
     dragRef.current = null;
+    if (completedEdit) window.dispatchEvent(new CustomEvent(CAMERA_EDITED_EVENT));
   };
 
   return (
@@ -820,7 +1106,11 @@ function Timeline({
       <div className="timeline" aria-label="示例录制时间线">
         <div className="timeline-tools">
           <span><Sparkles size={15} />事件驱动镜头</span>
-          <small>拖动镜头片段或左右把手进行修正</small>
+          <small>
+            {selectedSourceLabel
+              ? `当前镜头来自「${selectedSourceLabel}」`
+              : "拖动镜头片段或左右把手进行修正"}
+          </small>
         </div>
         <div className="timeline-ruler">
           {[0, 3000, 6000, 9000, 12000, 15000, 18000].map((value) => <span key={value}>{formatTime(value)}</span>)}
@@ -839,6 +1129,7 @@ function Timeline({
               <span
                 key={item.id}
                 className={`event-bar event-${item.kind}`}
+                data-source-selected={selectedSourceEventIds.includes(item.id)}
                 style={{ left: `${item.timeMs / DURATION_MS * 100}%` }}
                 title={`${formatTime(item.timeMs)} ${item.label}`}
               />
@@ -860,9 +1151,10 @@ function Timeline({
               }
             }}
           >
-            {segments.map((segment) => (
+            {segments.map((segment, index) => (
               <div
                 key={segment.id}
+                data-tour={index === 0 ? "camera-source" : undefined}
                 className="camera-clip"
                 data-selected={segment.id === selectedId}
                 role="button"
@@ -972,7 +1264,12 @@ function ExportView({ onBack }: { onBack: () => void }) {
           ) : null}
 
           <div className="export-actions">
-            <Button variant="primary" disabled={exporting} onClick={startExport}>
+            <Button
+              variant="primary"
+              data-tour="export-start"
+              disabled={exporting}
+              onClick={startExport}
+            >
               {progress === 100 ? <RotateCcw size={15} /> : <Play size={15} />}
               {progress === 100 ? "再次模拟导出" : "开始模拟导出"}
             </Button>
@@ -1026,6 +1323,396 @@ function MockSoftwareScene({ compact = false }: { compact?: boolean }) {
       </div>
     </div>
   );
+}
+
+type TourTargetRect = {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  width: number;
+  height: number;
+};
+
+type TourCardSize = {
+  width: number;
+  height: number;
+};
+
+function OnboardingTour({
+  onClose,
+  onStageChange,
+}: {
+  onClose: () => void;
+  onStageChange: (stage: Stage) => void;
+}) {
+  const [mode, setMode] = useState<TourMode>("chooser");
+  const [stepIndex, setStepIndex] = useState(0);
+  const [targetRect, setTargetRect] = useState<TourTargetRect | null>(null);
+  const [cardSize, setCardSize] = useState<TourCardSize>({ width: 360, height: 260 });
+  const cardRef = useRef<HTMLElement | null>(null);
+  const steps = mode === "highlights" ? HIGHLIGHT_TOUR_STEPS : WORKFLOW_TOUR_STEPS;
+  const step = mode === "chooser" ? null : steps[stepIndex];
+  const isComplete = step?.kind === "complete";
+  const isInfo = step?.kind === "info";
+
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  useLayoutEffect(() => {
+    if (!step?.target) {
+      setTargetRect(null);
+      return;
+    }
+
+    let frame = 0;
+    let target: HTMLElement | null = null;
+    let previousDescription: string | null = null;
+    let hasRequestedScroll = false;
+    let resizeObserver: ResizeObserver | null = null;
+
+    const findVisibleTarget = () => {
+      const candidates = Array.from(
+        document.querySelectorAll<HTMLElement>(`[data-tour="${step.target}"]`),
+      );
+      return candidates.find((candidate) => {
+        const rect = candidate.getBoundingClientRect();
+        const style = window.getComputedStyle(candidate);
+        return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+      }) ?? candidates[0] ?? null;
+    };
+
+    const measure = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const nextTarget = findVisibleTarget();
+        if (!nextTarget) {
+          setTargetRect(null);
+          return;
+        }
+
+        if (target !== nextTarget) {
+          resizeObserver?.disconnect();
+          target = nextTarget;
+          resizeObserver?.observe(target);
+          previousDescription = target.getAttribute("aria-describedby");
+          target.setAttribute(
+            "aria-describedby",
+            [previousDescription, "tour-description"].filter(Boolean).join(" "),
+          );
+        }
+
+        if (!hasRequestedScroll) {
+          hasRequestedScroll = true;
+          if (typeof target.scrollIntoView === "function") {
+            const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+            target.scrollIntoView({
+              block: "center",
+              inline: "center",
+              behavior: reduceMotion ? "auto" : "smooth",
+            });
+          }
+          if (step.kind === "action") {
+            window.setTimeout(() => target?.focus({ preventScroll: true }), 0);
+          }
+        }
+
+        const rect = target.getBoundingClientRect();
+        setTargetRect({
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height,
+        });
+      });
+    };
+
+    resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    const observer = new MutationObserver(measure);
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("resize", measure);
+    document.addEventListener("scroll", measure, true);
+    measure();
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer.disconnect();
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measure);
+      document.removeEventListener("scroll", measure, true);
+      if (target?.isConnected) {
+        if (previousDescription) target.setAttribute("aria-describedby", previousDescription);
+        else target.removeAttribute("aria-describedby");
+      }
+    };
+  }, [step?.kind, step?.target, stepIndex]);
+
+  useEffect(() => {
+    if (!step?.target || step.kind !== "action") return;
+
+    if (step.advanceOn === "camera-selected" || step.advanceOn === "camera-edited") {
+      const eventName =
+        step.advanceOn === "camera-selected" ? CAMERA_SELECTED_EVENT : CAMERA_EDITED_EVENT;
+      const advanceAfterInteraction = () => {
+        window.setTimeout(() => moveToStep(stepIndex + 1), 0);
+      };
+      window.addEventListener(eventName, advanceAfterInteraction);
+      return () => window.removeEventListener(eventName, advanceAfterInteraction);
+    }
+
+    const advanceOnTargetClick = (event: MouseEvent) => {
+      const clicked = event.target instanceof Element
+        ? event.target.closest(`[data-tour="${step.target}"]`)
+        : null;
+      if (!clicked) return;
+      window.setTimeout(() => moveToStep(stepIndex + 1), 0);
+    };
+
+    document.addEventListener("click", advanceOnTargetClick, true);
+    return () => document.removeEventListener("click", advanceOnTargetClick, true);
+  });
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+
+    const measureCard = () => {
+      const rect = card.getBoundingClientRect();
+      const next = {
+        width: rect.width || Math.min(360, window.innerWidth - 24),
+        height: rect.height || 260,
+      };
+      setCardSize((current) =>
+        Math.abs(current.width - next.width) < 1 && Math.abs(current.height - next.height) < 1
+          ? current
+          : next,
+      );
+    };
+
+    const resizeObserver =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measureCard);
+    resizeObserver?.observe(card);
+    window.addEventListener("resize", measureCard);
+    measureCard();
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measureCard);
+    };
+  }, [mode, stepIndex]);
+
+  const chooseMode = (nextMode: Exclude<TourMode, "chooser">) => {
+    setMode(nextMode);
+    setStepIndex(0);
+    onStageChange(nextMode === "highlights" ? "editor" : "project");
+  };
+
+  const moveToStep = (nextIndex: number) => {
+    const boundedIndex = clamp(nextIndex, 0, steps.length - 1);
+    onStageChange(steps[boundedIndex].stage);
+    setStepIndex(boundedIndex);
+  };
+
+  const goBack = () => {
+    if (stepIndex === 0) {
+      setMode("chooser");
+      setStepIndex(0);
+      onStageChange("project");
+      return;
+    }
+    moveToStep(stepIndex - 1);
+  };
+
+  const cardPosition = targetRect ? getTourCardPosition(targetRect, cardSize) : null;
+  const spotlight = targetRect ? getTourSpotlight(targetRect) : null;
+  const isCentered = mode === "chooser" || isComplete || !spotlight;
+  const stepCount = steps.filter((item) => item.kind !== "complete").length;
+
+  return (
+    <div className="tour-layer" aria-live="polite">
+      {isCentered ? <div className="tour-welcome-backdrop" /> : null}
+      {spotlight ? (
+        <>
+          <div
+            className="tour-shield"
+            style={{ top: 0, right: 0, left: 0, height: spotlight.top }}
+            aria-hidden="true"
+          />
+          <div
+            className="tour-shield"
+            style={{
+              top: spotlight.top,
+              left: 0,
+              width: spotlight.left,
+              height: spotlight.height,
+            }}
+            aria-hidden="true"
+          />
+          <div
+            className="tour-shield"
+            style={{
+              top: spotlight.top,
+              right: 0,
+              left: spotlight.left + spotlight.width,
+              height: spotlight.height,
+            }}
+            aria-hidden="true"
+          />
+          <div
+            className="tour-shield"
+            style={{ top: spotlight.top + spotlight.height, right: 0, bottom: 0, left: 0 }}
+            aria-hidden="true"
+          />
+        </>
+      ) : null}
+      {spotlight ? <div className="tour-spotlight" style={spotlight} aria-hidden="true" /> : null}
+      <section
+        ref={cardRef}
+        className={`tour-card ${isCentered ? "is-centered" : ""}`}
+        style={cardPosition ? { top: cardPosition.top, left: cardPosition.left } : undefined}
+        role="dialog"
+        aria-modal={isCentered}
+        aria-labelledby="tour-title"
+        data-placement={cardPosition?.placement}
+        tabIndex={-1}
+      >
+        <header className="tour-card-header">
+          <span className="tour-progress">
+            {mode === "chooser"
+              ? "功能导览"
+              : isComplete
+                ? "导览完成"
+                : `${mode === "highlights" ? "核心亮点" : "完整流程"} ${stepIndex + 1} / ${stepCount}`}
+          </span>
+          <button className="tour-close" aria-label="关闭功能导览" onClick={onClose}>
+            <X size={17} aria-hidden="true" />
+          </button>
+        </header>
+
+        {mode === "chooser" ? (
+          <>
+            <div className="tour-card-body">
+              <span className="tour-icon" aria-hidden="true">
+                <Sparkles size={19} />
+              </span>
+              <div>
+                <h2 id="tour-title">先看 SiaoSee 有什么不同</h2>
+                <p id="tour-description">
+                  推荐先体验自动镜头、镜头依据、人工修正和横竖屏适配。也可以按普通操作顺序走完整流程。
+                </p>
+              </div>
+            </div>
+            <div className="tour-route-list">
+              <button className="tour-route is-recommended" autoFocus onClick={() => chooseMode("highlights")}>
+                <span><Sparkles size={17} />核心亮点导览</span>
+                <small>约 60 秒 · 直接体验差异功能</small>
+                <strong>推荐</strong>
+              </button>
+              <button className="tour-route" onClick={() => chooseMode("workflow")}>
+                <span><CircleDot size={17} />完整操作流程</span>
+                <small>模拟录制、编辑和导出</small>
+              </button>
+            </div>
+            <button className="tour-skip" onClick={onClose}>关闭导览</button>
+          </>
+        ) : (
+          <>
+            <div className="tour-card-body">
+              <span className="tour-icon" aria-hidden="true">
+                {isComplete ? <Check size={19} /> : <CircleHelp size={19} />}
+              </span>
+              <div>
+                <h2 id="tour-title">{step?.title}</h2>
+                <p id="tour-description">{step?.description}</p>
+              </div>
+            </div>
+
+            {step?.instruction ? (
+              <div className="tour-instruction">
+                <MousePointer2 size={15} aria-hidden="true" />
+                <span>{step.instruction}</span>
+              </div>
+            ) : null}
+
+            {isComplete ? (
+              <div className="tour-actions">
+                <Button variant="primary" autoFocus onClick={onClose}>继续自由体验</Button>
+                {mode === "highlights" ? (
+                  <Button variant="ghost" onClick={() => chooseMode("workflow")}>再看完整流程</Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {isInfo ? (
+              <div className="tour-actions">
+                <Button variant="ghost" onClick={goBack}>上一步</Button>
+                <Button variant="primary" autoFocus onClick={() => moveToStep(stepIndex + 1)}>下一步</Button>
+              </div>
+            ) : null}
+
+            {step?.kind === "action" ? (
+              <div className="tour-actions tour-actions-secondary">
+                <Button variant="ghost" onClick={goBack}>上一步</Button>
+              </div>
+            ) : null}
+
+            {!isComplete ? <button className="tour-skip" onClick={onClose}>关闭导览</button> : null}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function getTourSpotlight(rect: TourTargetRect) {
+  const padding = 7;
+  const top = clamp(rect.top - padding, 6, window.innerHeight - 6);
+  const left = clamp(rect.left - padding, 6, window.innerWidth - 6);
+  const right = clamp(rect.right + padding, left, window.innerWidth - 6);
+  const bottom = clamp(rect.bottom + padding, top, window.innerHeight - 6);
+  return {
+    top,
+    left,
+    width: right - left,
+    height: bottom - top,
+  };
+}
+
+function getTourCardPosition(rect: TourTargetRect, cardSize: TourCardSize) {
+  const margin = 16;
+  const gap = 16;
+  const cardWidth = Math.min(cardSize.width, window.innerWidth - margin * 2);
+  const cardHeight = Math.min(cardSize.height, window.innerHeight - margin * 2);
+  const left = clamp(
+    rect.left + rect.width / 2 - cardWidth / 2,
+    margin,
+    window.innerWidth - cardWidth - margin,
+  );
+
+  if (window.innerWidth <= 760) {
+    const bottomTop = Math.max(margin, window.innerHeight - cardHeight - 80);
+    if (rect.bottom + gap <= bottomTop) {
+      return { top: bottomTop, left: 12, placement: "bottom-sheet" };
+    }
+    return { top: 68, left: 12, placement: "top-sheet" };
+  }
+
+  if (rect.bottom + gap + cardHeight <= window.innerHeight - margin) {
+    return { top: rect.bottom + gap, left, placement: "bottom" };
+  }
+
+  return {
+    top: Math.max(margin, rect.top - gap - cardHeight),
+    left,
+    placement: "top",
+  };
 }
 
 function SettingsDialog({ onClose }: { onClose: () => void }) {
