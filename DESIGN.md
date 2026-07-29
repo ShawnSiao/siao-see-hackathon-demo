@@ -410,36 +410,6 @@
 }
 ```
 
-### Interactive Onboarding
-
-新手引导使用「聚光区域 + 说明卡片」，不新增独立教学页面。高亮区域保持可操作，完成指定点击后自动进入下一步。
-
-```css
-.tour-spotlight {
-  position: fixed;
-  border: 2px solid var(--brand);
-  border-radius: 10px;
-  box-shadow: 0 0 0 9999px var(--tour-mask);
-  pointer-events: none;
-}
-
-.tour-card {
-  position: fixed;
-  width: min(340px, calc(100vw - 32px));
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: var(--bg-panel);
-  box-shadow: var(--shadow-dialog);
-}
-```
-
-- 首次访问自动显示欢迎说明；关闭或完成后写入浏览器 `localStorage`。
-- 顶栏保留「新手引导」按钮，允许随时重新开始。
-- 每一步只介绍一个动作，正文不超过两句话。
-- 指定目标必须保持可点击；说明卡不得遮挡目标。
-- 步骤包含进度、功能标题、简要说明、当前动作提示和关闭按钮。
-- 按 `Escape` 关闭引导，关闭后不改变当前产品状态。
-
 ## 5. Layout Principles
 
 **Application Shell：**
@@ -571,9 +541,6 @@
 - 播放头可通过点击时间线或方向键移动。
 - `Space` 控制播放和暂停，`←`、`→` 移动播放头。
 - 画布比例、背景和高亮状态在预览中即时生效。
-- 新手引导通过真实控件点击推进，不使用自动演示代替操作。
-- 引导目标改变页面阶段后，聚光区域跟随新目标重新定位。
-- 窗口尺寸、页面滚动或内部时间线滚动变化时重新计算目标位置。
 
 ### Background Atmosphere
 
@@ -659,13 +626,6 @@ body {
 
 **Touch Targets**：最小 `44px × 44px`。  
 **Collapsing Strategy**：不缩小文字硬挤。时间线和复杂控件允许局部横向滚动，主页面不得出现横向溢出。
-
-**Onboarding：**
-
-- 桌面端说明卡优先放在高亮目标的上方或下方，空间不足时自动换侧。
-- 移动端说明卡默认位于底部导航上方；目标靠近页面底部时移至顶部，避免遮挡。
-- 聚光区域按目标实际边界计算，不在移动端缩小目标。
-- 提示卡行动按钮和关闭按钮保持至少 `44px` 触摸高度。
 
 ```css
 @media (max-width: 1023px) {

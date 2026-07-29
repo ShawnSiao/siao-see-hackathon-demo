@@ -1,7 +1,6 @@
 import {
   Aperture,
   Check,
-  CircleHelp,
   CircleAlert,
   CircleDot,
   Code2,
@@ -28,9 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
-  useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -52,91 +49,6 @@ type CanvasAspect = "16:9" | "9:16";
 type CanvasBackground = "graphite" | "gradient" | "grid";
 
 const DURATION_MS = 18_000;
-const TOUR_STORAGE_KEY = "siaosee-hackathon-tour-v1";
-
-type TourStep = {
-  stage: Stage;
-  target?: string;
-  title: string;
-  description: string;
-  instruction?: string;
-  kind: "welcome" | "action" | "info" | "complete";
-};
-
-const TOUR_STEPS: TourStep[] = [
-  {
-    kind: "welcome",
-    stage: "project",
-    title: "1 分钟了解 SiaoSee",
-    description:
-      "跟随高亮区域走完「模拟录制 → 自动镜头 → 导出」流程。全程使用内置数据，不会申请屏幕、麦克风或文件权限。",
-  },
-  {
-    kind: "action",
-    stage: "project",
-    target: "project-start",
-    title: "开始一次模拟录制",
-    description: "先进入录制设置。赛事版只切换界面状态，不读取本机画面。",
-    instruction: "点击「从模拟录制开始」",
-  },
-  {
-    kind: "action",
-    stage: "recordingSetup",
-    target: "record-start",
-    title: "确认录制选项",
-    description:
-      "这里可以选择窗口或显示器，并配置声音和鼠标事件。引导沿用当前默认设置继续。",
-    instruction: "点击「开始模拟录制」",
-  },
-  {
-    kind: "action",
-    stage: "recordingActive",
-    target: "record-stop",
-    title: "结束并生成镜头",
-    description:
-      "停止后，点击与滚动事件会转换为可编辑的镜头片段。录制内容仍然来自内置示例。",
-    instruction: "点击红色停止按钮",
-  },
-  {
-    kind: "info",
-    stage: "editor",
-    target: "editor-preview",
-    title: "查看自动镜头结果",
-    description:
-      "预览会跟随播放头执行平滑缩放和焦点移动。点击波纹说明交互事件与镜头变化的关系。",
-  },
-  {
-    kind: "info",
-    stage: "editor",
-    target: "editor-timeline",
-    title: "理解事件时间线",
-    description:
-      "事件轨记录点击与滚动，镜头轨显示由这些事件生成的缩放片段。片段仍可移动、拉伸或删除。",
-  },
-  {
-    kind: "action",
-    stage: "editor",
-    target: "export-open",
-    title: "进入导出设置",
-    description: "当前镜头、画布和点击高亮会随编辑版本进入导出。",
-    instruction: "点击「导出成片」",
-  },
-  {
-    kind: "action",
-    stage: "export",
-    target: "export-start",
-    title: "模拟导出结果",
-    description: "浏览器只演示进度与结果结构，不会生成或下载本地 MP4 文件。",
-    instruction: "点击「开始模拟导出」",
-  },
-  {
-    kind: "complete",
-    stage: "export",
-    title: "已走完整个流程",
-    description:
-      "SiaoSee 的核心流程是「记录交互事件 → 生成可解释镜头 → 人工修正 → 本地导出」。其余控件可以继续自由体验。",
-  },
-];
 
 const DEMO_EVENTS: InteractionEvent[] = [
   { id: "event-1", timeMs: 1_900, x: 28, y: 30, kind: "click", label: "选择教程项目" },
@@ -151,47 +63,15 @@ export function App() {
   const [stage, setStage] = useState<Stage>("project");
   const [projectOpen, setProjectOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
-  const [tourSession, setTourSession] = useState(0);
-
-  useEffect(() => {
-    try {
-      setTourOpen(window.localStorage.getItem(TOUR_STORAGE_KEY) !== "complete");
-    } catch {
-      setTourOpen(true);
-    }
-  }, []);
 
   const openProject = (next: Stage = "recordingSetup") => {
     setProjectOpen(true);
     setStage(next);
   };
 
-  const startTour = () => {
-    setStage("project");
-    setProjectOpen(false);
-    setSettingsOpen(false);
-    setTourSession((value) => value + 1);
-    setTourOpen(true);
-  };
-
-  const closeTour = () => {
-    try {
-      window.localStorage.setItem(TOUR_STORAGE_KEY, "complete");
-    } catch {
-      // The guide still closes when storage is unavailable.
-    }
-    setTourOpen(false);
-  };
-
-  const changeTourStage = useCallback((nextStage: Stage) => {
-    setStage(nextStage);
-    setProjectOpen(nextStage !== "project");
-  }, []);
-
   return (
     <main className="app-shell">
-      <Topbar onSettings={() => setSettingsOpen(true)} onTourStart={startTour} />
+      <Topbar onSettings={() => setSettingsOpen(true)} />
       <Rail stage={stage} projectOpen={projectOpen} onNavigate={setStage} />
       <div className="workspace-content">
         <DemoBoundary />
@@ -211,24 +91,11 @@ export function App() {
         {stage === "export" ? <ExportView onBack={() => setStage("editor")} /> : null}
       </div>
       {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
-      {tourOpen ? (
-        <OnboardingTour
-          key={tourSession}
-          onClose={closeTour}
-          onStageChange={changeTourStage}
-        />
-      ) : null}
     </main>
   );
 }
 
-function Topbar({
-  onSettings,
-  onTourStart,
-}: {
-  onSettings: () => void;
-  onTourStart: () => void;
-}) {
+function Topbar({ onSettings }: { onSettings: () => void }) {
   return (
     <header className="topbar">
       <div className="brand-lockup" aria-label="SiaoSee">
@@ -239,10 +106,6 @@ function Topbar({
         <span className="product-stage">HACKATHON DEMO</span>
       </div>
       <div className="topbar-actions">
-        <Button variant="ghost" aria-label="新手引导" onClick={onTourStart}>
-          <CircleHelp size={16} aria-hidden="true" />
-          <span className="tour-launch-label">新手引导</span>
-        </Button>
         <a
           className="ui-button github-link"
           href="https://github.com/ShawnSiao/siao-see-hackathon-demo"
@@ -330,11 +193,7 @@ function ProjectView({
           再完成光标、背景和横竖屏包装。赛事体验版在浏览器中复现这段工作流程。
         </p>
         <div className="welcome-actions">
-          <Button
-            variant="primary"
-            data-tour="project-start"
-            onClick={() => onOpen("recordingSetup")}
-          >
+          <Button variant="primary" onClick={() => onOpen("recordingSetup")}>
             <CircleDot size={17} />
             从模拟录制开始
           </Button>
@@ -510,7 +369,7 @@ function RecordingSetupView({ onStart }: { onStart: () => void }) {
         <span className="selected-target-summary">
           将模拟录制：<strong>{targets.find((target) => target.id === targetId)?.label}</strong>
         </span>
-        <Button variant="primary" data-tour="record-start" onClick={onStart}>
+        <Button variant="primary" onClick={onStart}>
           <CircleDot size={16} />
           开始模拟录制
         </Button>
@@ -585,12 +444,7 @@ function RecordingActiveView({ onStop, onCancel }: { onStop: () => void; onCance
         <button aria-label={paused ? "继续录制" : "暂停录制"} onClick={() => setPaused((value) => !value)}>
           {paused ? <Play size={18} /> : <Pause size={18} />}
         </button>
-        <button
-          className="stop-button"
-          data-tour="record-stop"
-          aria-label="停止录制"
-          onClick={onStop}
-        >
+        <button className="stop-button" aria-label="停止录制" onClick={onStop}>
           <StopCircle size={19} />
         </button>
         <button aria-label="取消录制" onClick={onCancel}>
@@ -704,9 +558,7 @@ function EditorView({ onExport }: { onExport: () => void }) {
             <MousePointer2 size={15} />
             {eventsVisible ? "隐藏事件" : "显示事件"}
           </Button>
-          <Button variant="primary" data-tour="export-open" onClick={onExport}>
-            导出成片
-          </Button>
+          <Button variant="primary" onClick={onExport}>导出成片</Button>
         </div>
       </header>
 
@@ -747,18 +599,9 @@ function EditorView({ onExport }: { onExport: () => void }) {
         </aside>
 
         <div className="preview-stack">
-          <div
-            className="preview-stage"
-            data-aspect={aspect}
-            data-background={background}
-          >
+          <div className="preview-stage" data-aspect={aspect} data-background={background}>
             <div className="preview-background" aria-hidden="true" />
-            <div
-              className="preview-media"
-              data-tour="editor-preview"
-              data-aspect={aspect}
-              data-shadow={shadow}
-            >
+            <div className="preview-media" data-aspect={aspect} data-shadow={shadow}>
               <div
                 className="preview-media-transform"
                 style={{
@@ -819,13 +662,7 @@ function EditorView({ onExport }: { onExport: () => void }) {
           <p className="panel-title">画布</p>
           <div className="segmented">
             <button aria-pressed={aspect === "16:9"} data-selected={aspect === "16:9"} onClick={() => setAspect("16:9")}>16:9</button>
-            <button
-              aria-pressed={aspect === "9:16"}
-              data-selected={aspect === "9:16"}
-              onClick={() => setAspect("9:16")}
-            >
-              9:16
-            </button>
+            <button aria-pressed={aspect === "9:16"} data-selected={aspect === "9:16"} onClick={() => setAspect("9:16")}>9:16</button>
           </div>
           <label>
             背景
@@ -945,9 +782,7 @@ function Timeline({
       startX: event.clientX,
       original: { ...segment, sourceEventIds: [...segment.sourceEventIds] },
     };
-    if (typeof laneRef.current?.setPointerCapture === "function") {
-      laneRef.current.setPointerCapture(event.pointerId);
-    }
+    laneRef.current?.setPointerCapture(event.pointerId);
   };
 
   const moveDrag = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -974,18 +809,14 @@ function Timeline({
   };
 
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (
-      dragRef.current &&
-      typeof laneRef.current?.hasPointerCapture === "function" &&
-      laneRef.current.hasPointerCapture(event.pointerId)
-    ) {
+    if (dragRef.current && laneRef.current?.hasPointerCapture(event.pointerId)) {
       laneRef.current.releasePointerCapture(event.pointerId);
     }
     dragRef.current = null;
   };
 
   return (
-    <div className="timeline-scroll" data-tour="editor-timeline">
+    <div className="timeline-scroll">
       <div className="timeline" aria-label="示例录制时间线">
         <div className="timeline-tools">
           <span><Sparkles size={15} />事件驱动镜头</span>
@@ -1141,12 +972,7 @@ function ExportView({ onBack }: { onBack: () => void }) {
           ) : null}
 
           <div className="export-actions">
-            <Button
-              variant="primary"
-              data-tour="export-start"
-              disabled={exporting}
-              onClick={startExport}
-            >
+            <Button variant="primary" disabled={exporting} onClick={startExport}>
               {progress === 100 ? <RotateCcw size={15} /> : <Play size={15} />}
               {progress === 100 ? "再次模拟导出" : "开始模拟导出"}
             </Button>
@@ -1200,338 +1026,6 @@ function MockSoftwareScene({ compact = false }: { compact?: boolean }) {
       </div>
     </div>
   );
-}
-
-type TourTargetRect = {
-  top: number;
-  right: number;
-  bottom: number;
-  left: number;
-  width: number;
-  height: number;
-};
-
-type TourCardSize = {
-  width: number;
-  height: number;
-};
-
-function OnboardingTour({
-  onClose,
-  onStageChange,
-}: {
-  onClose: () => void;
-  onStageChange: (stage: Stage) => void;
-}) {
-  const [stepIndex, setStepIndex] = useState(0);
-  const [targetRect, setTargetRect] = useState<TourTargetRect | null>(null);
-  const [cardSize, setCardSize] = useState<TourCardSize>({ width: 340, height: 238 });
-  const cardRef = useRef<HTMLElement | null>(null);
-  const step = TOUR_STEPS[stepIndex];
-  const actionStepCount = TOUR_STEPS.filter(
-    (item) => item.kind === "action" || item.kind === "info",
-  ).length;
-  const isWelcome = step.kind === "welcome";
-  const isInfo = step.kind === "info";
-  const isComplete = step.kind === "complete";
-
-  useEffect(() => {
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
-
-  useLayoutEffect(() => {
-    if (!step.target) {
-      setTargetRect(null);
-      return;
-    }
-
-    let frame = 0;
-    let target: HTMLElement | null = null;
-    let hasRequestedScroll = false;
-    let previousDescription: string | null = null;
-    let resizeObserver: ResizeObserver | null = null;
-
-    const measure = () => {
-      window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        const nextTarget = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
-        if (!nextTarget) {
-          setTargetRect(null);
-          return;
-        }
-
-        if (target !== nextTarget) {
-          resizeObserver?.disconnect();
-          target = nextTarget;
-          resizeObserver?.observe(target);
-          previousDescription = target.getAttribute("aria-describedby");
-          target.setAttribute(
-            "aria-describedby",
-            [previousDescription, "tour-description"].filter(Boolean).join(" "),
-          );
-        }
-
-        if (!hasRequestedScroll) {
-          hasRequestedScroll = true;
-          if (typeof target.scrollIntoView === "function") {
-            const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-            target.scrollIntoView({
-              block: "center",
-              inline: "center",
-              behavior: reduceMotion ? "auto" : "smooth",
-            });
-          }
-          if (step.kind === "action") {
-            window.setTimeout(() => target?.focus({ preventScroll: true }), 0);
-          }
-        }
-
-        const rect = target.getBoundingClientRect();
-        setTargetRect({
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
-          left: rect.left,
-          width: rect.width,
-          height: rect.height,
-        });
-      });
-    };
-
-    resizeObserver =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
-    const observer = new MutationObserver(measure);
-    observer.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("resize", measure);
-    document.addEventListener("scroll", measure, true);
-    measure();
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      observer.disconnect();
-      resizeObserver?.disconnect();
-      window.removeEventListener("resize", measure);
-      document.removeEventListener("scroll", measure, true);
-      if (target?.isConnected) {
-        if (previousDescription) target.setAttribute("aria-describedby", previousDescription);
-        else target.removeAttribute("aria-describedby");
-      }
-    };
-  }, [step.kind, step.target]);
-
-  useEffect(() => {
-    if (!step.target || step.kind !== "action") return;
-
-    const advanceOnTargetClick = (event: MouseEvent) => {
-      const clicked = event.target instanceof Element
-        ? event.target.closest(`[data-tour="${step.target}"]`)
-        : null;
-      if (!clicked) return;
-      window.setTimeout(() => {
-        setStepIndex((value) => Math.min(value + 1, TOUR_STEPS.length - 1));
-      }, 0);
-    };
-
-    document.addEventListener("click", advanceOnTargetClick, true);
-    return () => document.removeEventListener("click", advanceOnTargetClick, true);
-  }, [step.kind, step.target]);
-
-  useLayoutEffect(() => {
-    const card = cardRef.current;
-    if (!card) return;
-
-    const measureCard = () => {
-      const rect = card.getBoundingClientRect();
-      const next = {
-        width: rect.width || Math.min(340, window.innerWidth - 24),
-        height: rect.height || 238,
-      };
-      setCardSize((current) =>
-        Math.abs(current.width - next.width) < 1 && Math.abs(current.height - next.height) < 1
-          ? current
-          : next,
-      );
-    };
-
-    const resizeObserver =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measureCard);
-    resizeObserver?.observe(card);
-    window.addEventListener("resize", measureCard);
-    measureCard();
-    return () => {
-      resizeObserver?.disconnect();
-      window.removeEventListener("resize", measureCard);
-    };
-  }, [stepIndex]);
-
-  const moveToStep = (nextIndex: number) => {
-    const boundedIndex = clamp(nextIndex, 0, TOUR_STEPS.length - 1);
-    onStageChange(TOUR_STEPS[boundedIndex].stage);
-    setStepIndex(boundedIndex);
-  };
-
-  const cardPosition = targetRect ? getTourCardPosition(targetRect, cardSize) : null;
-  const spotlight = targetRect
-    ? getTourSpotlight(targetRect)
-    : null;
-  const isCentered = isWelcome || isComplete || !spotlight;
-
-  return (
-    <div className="tour-layer" aria-live="polite">
-      {isCentered ? <div className="tour-welcome-backdrop" /> : null}
-      {spotlight ? (
-        <>
-          <div
-            className="tour-shield"
-            style={{ top: 0, right: 0, left: 0, height: spotlight.top }}
-            aria-hidden="true"
-          />
-          <div
-            className="tour-shield"
-            style={{
-              top: spotlight.top,
-              left: 0,
-              width: spotlight.left,
-              height: spotlight.height,
-            }}
-            aria-hidden="true"
-          />
-          <div
-            className="tour-shield"
-            style={{
-              top: spotlight.top,
-              right: 0,
-              left: spotlight.left + spotlight.width,
-              height: spotlight.height,
-            }}
-            aria-hidden="true"
-          />
-          <div
-            className="tour-shield"
-            style={{ top: spotlight.top + spotlight.height, right: 0, bottom: 0, left: 0 }}
-            aria-hidden="true"
-          />
-        </>
-      ) : null}
-      {spotlight ? <div className="tour-spotlight" style={spotlight} aria-hidden="true" /> : null}
-      <section
-        ref={cardRef}
-        className={`tour-card ${isCentered ? "is-centered" : ""}`}
-        style={cardPosition ? { top: cardPosition.top, left: cardPosition.left } : undefined}
-        role="dialog"
-        aria-modal={isCentered}
-        aria-labelledby="tour-title"
-        data-placement={cardPosition?.placement}
-        tabIndex={-1}
-      >
-        <header className="tour-card-header">
-          <span className="tour-progress">
-            {isWelcome ? "快速引导" : isComplete ? "引导完成" : `${stepIndex} / ${actionStepCount}`}
-          </span>
-          <button className="tour-close" aria-label="关闭新手引导" onClick={onClose}>
-            <X size={17} aria-hidden="true" />
-          </button>
-        </header>
-        <div className="tour-card-body">
-          <span className="tour-icon" aria-hidden="true">
-            {isComplete ? <Check size={19} /> : <CircleHelp size={19} />}
-          </span>
-          <div>
-            <h2 id="tour-title">{step.title}</h2>
-            <p id="tour-description">{step.description}</p>
-          </div>
-        </div>
-
-        {step.instruction ? (
-          <div className="tour-instruction">
-            <MousePointer2 size={15} aria-hidden="true" />
-            <span>{step.instruction}</span>
-          </div>
-        ) : null}
-
-        {isWelcome ? (
-          <div className="tour-actions">
-            <Button variant="primary" autoFocus onClick={() => moveToStep(1)}>
-              开始引导
-            </Button>
-            <Button variant="ghost" onClick={onClose}>暂不引导</Button>
-          </div>
-        ) : null}
-
-        {isComplete ? (
-          <div className="tour-actions">
-            <Button variant="primary" autoFocus onClick={onClose}>完成并自由体验</Button>
-          </div>
-        ) : null}
-
-        {isInfo ? (
-          <div className="tour-actions">
-            <Button variant="ghost" onClick={() => moveToStep(stepIndex - 1)}>上一步</Button>
-            <Button variant="primary" autoFocus onClick={() => moveToStep(stepIndex + 1)}>下一步</Button>
-          </div>
-        ) : null}
-
-        {step.kind === "action" ? (
-          <div className="tour-actions tour-actions-secondary">
-            <Button variant="ghost" onClick={() => moveToStep(stepIndex - 1)}>上一步</Button>
-          </div>
-        ) : null}
-
-        {!isWelcome && !isComplete ? (
-          <button className="tour-skip" onClick={onClose}>关闭引导</button>
-        ) : null}
-      </section>
-    </div>
-  );
-}
-
-function getTourSpotlight(rect: TourTargetRect) {
-  const padding = 7;
-  const top = clamp(rect.top - padding, 6, window.innerHeight - 6);
-  const left = clamp(rect.left - padding, 6, window.innerWidth - 6);
-  const right = clamp(rect.right + padding, left, window.innerWidth - 6);
-  const bottom = clamp(rect.bottom + padding, top, window.innerHeight - 6);
-  return {
-    top,
-    left,
-    width: right - left,
-    height: bottom - top,
-  };
-}
-
-function getTourCardPosition(rect: TourTargetRect, cardSize: TourCardSize) {
-  const margin = 16;
-  const gap = 16;
-  const cardWidth = Math.min(cardSize.width, window.innerWidth - margin * 2);
-  const cardHeight = Math.min(cardSize.height, window.innerHeight - margin * 2);
-  const left = clamp(
-    rect.left + rect.width / 2 - cardWidth / 2,
-    margin,
-    window.innerWidth - cardWidth - margin,
-  );
-
-  if (window.innerWidth <= 760) {
-    const bottomTop = Math.max(margin, window.innerHeight - cardHeight - 80);
-    if (rect.bottom + gap <= bottomTop) {
-      return { top: bottomTop, left: 12, placement: "bottom-sheet" };
-    }
-
-    return { top: 68, left: 12, placement: "top-sheet" };
-  }
-
-  if (rect.bottom + gap + cardHeight <= window.innerHeight - margin) {
-    return { top: rect.bottom + gap, left, placement: "bottom" };
-  }
-
-  return {
-    top: Math.max(margin, rect.top - gap - cardHeight),
-    left,
-    placement: "top",
-  };
 }
 
 function SettingsDialog({ onClose }: { onClose: () => void }) {
