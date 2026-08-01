@@ -77,11 +77,32 @@ describe("App", () => {
     });
 
     expect(
-      await screen.findByRole("dialog", { name: "改成竖屏成片" }),
+      await screen.findByRole("dialog", { name: "让 AI 理解这段教程" }),
     ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "AI 导演审阅" }));
+
+    expect(screen.getByRole("dialog", { name: "选择模型能力" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /OpenAI/ }));
+
+    expect(screen.getByRole("dialog", { name: "只提交可解释证据" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /生成本地证据/ }));
+
+    expect(screen.getByRole("dialog", { name: "确认教程目标" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /推断教程目标/ }));
+
+    expect(screen.getByRole("dialog", { name: "生成导演计划" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /确认并生成导演计划/ }));
+
+    expect(screen.getByRole("dialog", { name: "点击依据，回到原片" })).toBeInTheDocument();
+    await user.click(document.querySelector<HTMLElement>('[data-tour="director-evidence"]')!);
+
+    expect(screen.getByRole("dialog", { name: "采纳后才成为作者镜头" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "采纳" }));
+
+    expect(screen.getByRole("dialog", { name: "分别检查横版和竖版" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "9:16" }));
 
-    expect(screen.getByRole("dialog", { name: "核心亮点已体验" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "从录屏到导演计划" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "继续自由体验" }));
     expect(window.localStorage.getItem("siaosee-hackathon-tour-v2")).toBe("complete");
   });

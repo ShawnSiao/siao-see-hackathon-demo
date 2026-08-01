@@ -45,8 +45,21 @@ import {
   type CameraSegment,
   type InteractionEvent,
 } from "./camera";
+import {
+  DIRECTOR_ACCEPTED_EVENT,
+  DIRECTOR_EVIDENCE_SELECTED_EVENT,
+  DirectorAnalysisView,
+  DirectorWorkspaceView,
+} from "./director-demo";
 
-type Stage = "project" | "recordingSetup" | "recordingActive" | "editor" | "export";
+type Stage =
+  | "project"
+  | "recordingSetup"
+  | "recordingActive"
+  | "editor"
+  | "directorAnalysis"
+  | "director"
+  | "export";
 type TargetKind = "window" | "monitor";
 type CanvasAspect = "16:9" | "9:16";
 type CanvasBackground = "graphite" | "gradient" | "grid";
@@ -57,7 +70,7 @@ const CAMERA_SELECTED_EVENT = "siaosee:camera-selected";
 const CAMERA_EDITED_EVENT = "siaosee:camera-edited";
 
 type TourMode = "chooser" | "highlights" | "workflow";
-type TourAdvance = "click" | "camera-selected" | "camera-edited";
+type TourAdvance = "click" | "camera-selected" | "camera-edited" | "director-accepted" | "director-evidence";
 
 type TourStep = {
   stage: Stage;
@@ -120,18 +133,83 @@ const HIGHLIGHT_TOUR_STEPS: TourStep[] = [
   {
     kind: "action",
     stage: "editor",
-    target: "canvas-portrait",
-    title: "改成竖屏成片",
+    target: "director-open",
+    title: "让 AI 理解这段教程",
     description:
-      "同一份录制和镜头编辑可以切换为竖屏画布，用于短视频发布。",
+      "AI 导演不是聊天窗口：它会把录制里的交互、画面变化和 OCR 整理成可审阅的教程目标与镜头计划。",
+    instruction: "点击「AI 导演审阅」",
+  },
+  {
+    kind: "action",
+    stage: "directorAnalysis",
+    target: "analysis-provider",
+    title: "选择模型能力",
+    description:
+      "不同供应商决定是否可以使用关键帧。正式版会保存协议和能力快照；赛事版使用内置配置，不连接网络。",
+    instruction: "点击「OpenAI」配置卡",
+  },
+  {
+    kind: "action",
+    stage: "directorAnalysis",
+    target: "analysis-evidence",
+    title: "只提交可解释证据",
+    description:
+      "先在本机生成交互事件、画面变化和 OCR 摘要，再决定哪些关键帧交给模型。原始录屏和音频永不上传。",
+    instruction: "点击「生成本地证据（模拟）」",
+  },
+  {
+    kind: "action",
+    stage: "directorAnalysis",
+    target: "analysis-goal",
+    title: "确认教程目标",
+    description:
+      "模型先提出目标名称、目标观众和教学摘要，作者确认含义后才会生成导演计划。",
+    instruction: "点击「推断教程目标（模拟）」",
+  },
+  {
+    kind: "action",
+    stage: "directorAnalysis",
+    target: "analysis-plan",
+    title: "生成导演计划",
+    description:
+      "计划会把教程拆成步骤，给出焦点、缩放倍率、观看风险和每条建议的证据来源。",
+    instruction: "点击「确认并生成导演计划」",
+  },
+  {
+    kind: "action",
+    stage: "director",
+    target: "director-evidence",
+    title: "点击依据，回到原片",
+    description:
+      "每条 AI 判断都可以跳回具体时间、交互事件或 OCR 区域。证据光束会把右侧说明、中间画面和底部时间线对齐。",
+    instruction: "点击第一条「判断依据」",
+    advanceOn: "director-evidence",
+  },
+  {
+    kind: "action",
+    stage: "director",
+    target: "director-accept",
+    title: "采纳后才成为作者镜头",
+    description:
+      "AI 只能提出建议。采纳、修改、拒绝和锁定都由作者决定，采纳后的镜头才进入可撤销的作者编辑。",
+    instruction: "点击「采纳」",
+    advanceOn: "director-accepted",
+  },
+  {
+    kind: "action",
+    stage: "director",
+    target: "director-portrait",
+    title: "分别检查横版和竖版",
+    description:
+      "9:16 不是把横版简单缩小：焦点、文字可读性和观看风险都需要重新审阅。",
     instruction: "点击「9:16」",
   },
   {
     kind: "complete",
-    stage: "editor",
-    title: "核心亮点已体验",
+    stage: "director",
+    title: "从录屏到导演计划",
     description:
-      "录一次，镜头自动完成；自动结果仍可修改；同一份素材可以适配横屏和竖屏。正式桌面版默认在本机处理，也不会覆盖原始媒体。",
+      "现在看到的是完整差异：录制事件驱动自动缩放，模型从本地证据理解教程目标，作者审阅后才把建议变成镜头，并分别检查横竖版。正式桌面版默认在本机保存项目，也不会覆盖原始媒体。",
   },
 ];
 
@@ -200,6 +278,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourSession, setTourSession] = useState(0);
+  const [directorAppliedCount, setDirectorAppliedCount] = useState(0);
 
   useEffect(() => {
     try {
@@ -218,6 +297,7 @@ export function App() {
     setStage("project");
     setProjectOpen(false);
     setSettingsOpen(false);
+    setDirectorAppliedCount(0);
     setTourSession((value) => value + 1);
     setTourOpen(true);
   };
@@ -254,8 +334,25 @@ export function App() {
             onStop={() => setStage("editor")}
           />
         ) : null}
-        {stage === "editor" ? <EditorView onExport={() => setStage("export")} /> : null}
-        {stage === "export" ? <ExportView onBack={() => setStage("editor")} /> : null}
+        {stage === "editor" ? (
+          <EditorView
+            onExport={() => setStage("export")}
+            onDirector={() => setStage("directorAnalysis")}
+          />
+        ) : null}
+        {stage === "directorAnalysis" ? (
+          <DirectorAnalysisView
+            onBack={() => setStage("editor")}
+            onComplete={() => setStage("director")}
+          />
+        ) : null}
+        {stage === "director" ? (
+          <DirectorWorkspaceView
+            onBack={() => setStage("editor")}
+            onApplied={setDirectorAppliedCount}
+          />
+        ) : null}
+        {stage === "export" ? <ExportView onBack={() => setStage("editor")} directorAppliedCount={directorAppliedCount} /> : null}
       </div>
       {settingsOpen ? <SettingsDialog onClose={() => setSettingsOpen(false)} /> : null}
       {tourOpen ? (
@@ -344,6 +441,14 @@ function Rail({
         <Frame size={18} />
         <span>编辑</span>
       </button>
+      <button
+        className={`rail-button ${stage === "directorAnalysis" || stage === "director" ? "is-active" : ""}`}
+        disabled={!projectOpen}
+        onClick={() => onNavigate("directorAnalysis")}
+      >
+        <Sparkles size={18} />
+        <span>导演</span>
+      </button>
     </aside>
   );
 }
@@ -352,7 +457,7 @@ function DemoBoundary() {
   return (
     <div className="demo-boundary" role="note">
       <Info size={14} aria-hidden="true" />
-      浏览器赛事体验版 · 使用内置示例数据，不执行真实录制或上传
+      浏览器赛事体验版 · 内置录制与 AI 导演示例，不执行真实录制、模型调用或上传
     </div>
   );
 }
@@ -373,8 +478,8 @@ function ProjectView({
         <p className="eyebrow">LOCAL SMART RECORDER</p>
         <h1 id="project-title">让录屏理解每一次点击</h1>
         <p>
-          SiaoSee 在本机记录画面与交互事件，用确定性规则生成可编辑的自动镜头，
-          再完成光标、背景和横竖屏包装。赛事体验版在浏览器中复现这段工作流程。
+          SiaoSee 记录画面与交互事件，用确定性规则生成自动镜头；可选的 AI 导演再从本地证据理解教程目标，
+          让作者审阅每一条镜头建议。赛事体验版在浏览器中复现这段工作流程。
         </p>
         <div className="welcome-actions">
           <Button
@@ -392,7 +497,7 @@ function ProjectView({
         </div>
         <div className="product-facts" aria-label="产品特点">
           <span><Check size={14} />默认离线</span>
-          <span><Check size={14} />镜头可解释</span>
+          <span><Check size={14} />AI 建议可审阅</span>
           <span><Check size={14} />原始媒体不覆盖</span>
         </div>
       </div>
@@ -414,7 +519,7 @@ function ProjectView({
           <dl className="project-metadata">
             <div><dt>时长</dt><dd>00:18</dd></div>
             <div><dt>事件</dt><dd>6 个</dd></div>
-            <div><dt>镜头</dt><dd>自动生成</dd></div>
+            <div><dt>镜头</dt><dd>自动 + AI 审阅</dd></div>
             <div><dt>输出</dt><dd>16:9 / 9:16</dd></div>
           </dl>
           <Button variant="primary" onClick={() => onOpen("editor")}>
@@ -429,11 +534,12 @@ function ProjectView({
 
         <section className="recent-projects ui-panel" aria-labelledby="why-title">
           <p className="section-kicker">工作方式</p>
-          <h2 id="why-title">事件不是特效提示，而是镜头依据</h2>
+          <h2 id="why-title">让每一次点击成为可审阅的镜头依据</h2>
           <ol className="workflow-list">
             <li><span>01</span><div><strong>记录</strong><small>画面、点击与滚动使用同一时间基准</small></div></li>
             <li><span>02</span><div><strong>生成</strong><small>确定性算法计算镜头位置和持续时间</small></div></li>
-            <li><span>03</span><div><strong>修正</strong><small>时间线允许移动、拉伸或删除镜头</small></div></li>
+            <li><span>03</span><div><strong>理解</strong><small>本地证据交给模型推断教程目标与观看风险</small></div></li>
+            <li><span>04</span><div><strong>审阅</strong><small>作者逐条采纳、修改、拒绝或锁定镜头建议</small></div></li>
           </ol>
         </section>
       </div>
@@ -666,7 +772,7 @@ function AudioMeter({ paused, elapsed }: { paused: boolean; elapsed: number }) {
   );
 }
 
-function EditorView({ onExport }: { onExport: () => void }) {
+function EditorView({ onExport, onDirector }: { onExport: () => void; onDirector: () => void }) {
   const [preset, setPreset] = useState<CameraPreset>("standard");
   const [segments, setSegments] = useState<CameraSegment[]>(() =>
     buildCameraSegments(DEMO_EVENTS, DURATION_MS, "standard"),
@@ -757,6 +863,9 @@ function EditorView({ onExport }: { onExport: () => void }) {
           <Button onClick={() => setEventsVisible((value) => !value)}>
             <MousePointer2 size={15} />
             {eventsVisible ? "隐藏事件" : "显示事件"}
+          </Button>
+          <Button data-tour="director-open" onClick={onDirector}>
+            <Sparkles size={15} />AI 导演审阅
           </Button>
           <Button variant="primary" data-tour="export-open" onClick={onExport}>导出成片</Button>
         </div>
@@ -1192,7 +1301,7 @@ function Timeline({
   );
 }
 
-function ExportView({ onBack }: { onBack: () => void }) {
+function ExportView({ onBack, directorAppliedCount = 0 }: { onBack: () => void; directorAppliedCount?: number }) {
   const [aspect, setAspect] = useState<CanvasAspect>("16:9");
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -1250,6 +1359,11 @@ function ExportView({ onBack }: { onBack: () => void }) {
           <div className="resolved-export-path">
             <span>赛事体验版结果</span>
             <code>浏览器不写入本地文件</code>
+          </div>
+
+          <div className="director-export-note">
+            <Sparkles size={15} />
+            <span><strong>AI 导演审阅</strong><small>{directorAppliedCount > 0 ? `已采纳 ${directorAppliedCount} 条镜头建议；观看风险仍由作者确认。` : "可先返回编辑，打开 AI 导演审阅后再导出。"}</small></span>
           </div>
 
           {exporting || progress > 0 ? (
@@ -1458,9 +1572,13 @@ function OnboardingTour({
   useEffect(() => {
     if (!step?.target || step.kind !== "action") return;
 
-    if (step.advanceOn === "camera-selected" || step.advanceOn === "camera-edited") {
-      const eventName =
-        step.advanceOn === "camera-selected" ? CAMERA_SELECTED_EVENT : CAMERA_EDITED_EVENT;
+    if (step.advanceOn && step.advanceOn !== "click") {
+      const eventName = {
+        "camera-selected": CAMERA_SELECTED_EVENT,
+        "camera-edited": CAMERA_EDITED_EVENT,
+        "director-evidence": DIRECTOR_EVIDENCE_SELECTED_EVENT,
+        "director-accepted": DIRECTOR_ACCEPTED_EVENT,
+      }[step.advanceOn];
       const advanceAfterInteraction = () => {
         window.setTimeout(() => moveToStep(stepIndex + 1), 0);
       };
@@ -1536,7 +1654,11 @@ function OnboardingTour({
   const stepCount = steps.filter((item) => item.kind !== "complete").length;
 
   return (
-    <div className="tour-layer" aria-live="polite">
+    <div
+      className="tour-layer"
+      aria-live="polite"
+      data-interactive-target={Boolean(step?.advanceOn && step.advanceOn !== "click")}
+    >
       {isCentered ? <div className="tour-welcome-backdrop" /> : null}
       {spotlight ? (
         <>
@@ -1708,6 +1830,24 @@ function getTourCardPosition(rect: TourTargetRect, cardSize: TourCardSize) {
     return { top: rect.bottom + gap, left, placement: "bottom" };
   }
 
+  const rightLeft = rect.right + gap;
+  if (rightLeft + cardWidth <= window.innerWidth - margin) {
+    return {
+      top: clamp(rect.top + rect.height / 2 - cardHeight / 2, margin, window.innerHeight - cardHeight - margin),
+      left: rightLeft,
+      placement: "right",
+    };
+  }
+
+  const leftLeft = rect.left - gap - cardWidth;
+  if (leftLeft >= margin) {
+    return {
+      top: clamp(rect.top + rect.height / 2 - cardHeight / 2, margin, window.innerHeight - cardHeight - margin),
+      left: leftLeft,
+      placement: "left",
+    };
+  }
+
   return {
     top: Math.max(margin, rect.top - gap - cardHeight),
     left,
@@ -1734,8 +1874,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
           不上传媒体，也不记录访问数据。
         </p>
         <div className="boundary-list">
-          <div><Check size={16} /><span><strong>可以体验</strong><small>项目、录制状态、自动镜头、时间线、画布和模拟导出</small></span></div>
-          <div><CircleAlert size={16} /><span><strong>不在浏览器执行</strong><small>Windows 录制、真实音频、FFmpeg 渲染和 SiaoCut 交接</small></span></div>
+          <div><Check size={16} /><span><strong>可以体验</strong><small>项目、录制状态、自动镜头、AI 导演证据与审阅、时间线、画布和模拟导出</small></span></div>
+          <div><CircleAlert size={16} /><span><strong>不在浏览器执行</strong><small>Windows 录制、真实音频、模型调用、API Key 保存、FFmpeg 渲染和 SiaoCut 交接</small></span></div>
         </div>
         <a
           className="ui-button"
