@@ -65,14 +65,17 @@ type CanvasAspect = "16:9" | "9:16";
 type CanvasBackground = "graphite" | "gradient" | "grid";
 
 const DURATION_MS = 18_000;
-const TOUR_STORAGE_KEY = "siaosee-hackathon-tour-v2";
+const TOUR_STORAGE_KEY = "siaosee-hackathon-tour-v3";
 const CAMERA_SELECTED_EVENT = "siaosee:camera-selected";
 const CAMERA_EDITED_EVENT = "siaosee:camera-edited";
 
-type TourMode = "chooser" | "highlights" | "legacy" | "ai" | "workflow";
 type TourAdvance = "click" | "camera-selected" | "camera-edited" | "director-accepted" | "director-evidence";
+type TourModule = "总览" | "项目" | "录制" | "编辑" | "AI 导演" | "导出";
+type TourBadge = "导览说明" | "产品亮点" | "核心功能" | "创新亮点" | "流程闭环";
 
 type TourStep = {
+  module: TourModule;
+  badge?: TourBadge;
   stage: Stage;
   target?: string;
   title: string;
@@ -82,209 +85,260 @@ type TourStep = {
   advanceOn?: TourAdvance;
 };
 
-const LEGACY_HIGHLIGHT_TOUR_STEPS: TourStep[] = [
+const PRODUCT_TOUR_STEPS: TourStep[] = [
   {
+    module: "总览",
+    badge: "导览说明",
+    kind: "info",
+    stage: "project",
+    title: "一条导览看懂 SiaoSee",
+    description:
+      "接下来从一个教程项目开始，依次体验录制、编辑、AI 导演和导出。带有「产品亮点」或「创新亮点」标记的步骤，会展示 SiaoSee 如何把一次录制变成清晰、可复用的教程。",
+    instruction: "点击「下一步」开始",
+  },
+  {
+    module: "项目",
+    badge: "核心功能",
+    kind: "action",
+    stage: "project",
+    target: "project-start",
+    title: "项目：从一个真实教程开始",
+    description:
+      "SiaoSee 以项目为单位保存一次教程创作。这里预置了 SiaoCut 示例，可以直接进入完整工作流，不需要准备素材或申请权限。",
+    instruction: "点击「从模拟录制开始」",
+  },
+  {
+    module: "录制",
+    badge: "核心功能",
+    kind: "action",
+    stage: "recordingSetup",
+    target: "record-start",
+    title: "录制：先选择要记录的目标",
+    description:
+      "正式版可以选择窗口或显示器，并决定是否记录系统声音和鼠标事件。鼠标事件不是装饰，它们会成为后续自动镜头的依据。",
+    instruction: "点击「开始模拟录制」",
+  },
+  {
+    module: "录制",
+    badge: "产品亮点",
+    kind: "action",
+    stage: "recordingActive",
+    target: "record-stop",
+    title: "录制：画面和交互事件同步记录",
+    description:
+      "SiaoSee 把画面、点击、滚动和时间放在同一条记录里。停止后，这些事件会转成可解释的镜头候选，而不是只得到一段难以剪辑的长视频。",
+    instruction: "点击红色「停止录制」",
+  },
+  {
+    module: "编辑",
+    badge: "产品亮点",
     kind: "action",
     stage: "editor",
     target: "preview-play",
-    title: "播放自动镜头",
+    title: "编辑：镜头跟着每一次点击自动变化",
     description:
       "预览会根据点击与滚动的位置自动缩放并移动焦点。先播放示例，直接查看镜头效果。",
     instruction: "点击播放按钮",
   },
   {
+    module: "编辑",
+    badge: "核心功能",
     kind: "action",
     stage: "editor",
     target: "preview-original",
-    title: "对比原始画面",
+    title: "编辑：对比原始画面和自动镜头",
     description:
       "原始录屏保持固定视角。切换后可以直接比较自动镜头为软件演示增加了什么。",
     instruction: "点击「原始画面」",
   },
   {
+    module: "编辑",
+    badge: "产品亮点",
     kind: "action",
     stage: "editor",
     target: "preset-emphasis",
-    title: "切换镜头风格",
+    title: "编辑：同一份录制可以生成不同镜头语言",
     description:
       "「克制」「标准」「强调」使用不同的本地确定性参数。同一组事件可以快速得到不同的镜头语言。",
     instruction: "点击「强调」",
   },
   {
+    module: "编辑",
+    badge: "创新亮点",
     kind: "action",
     stage: "editor",
     target: "camera-source",
-    title: "查看镜头依据",
+    title: "编辑：每个镜头都有可解释的来源依据",
     description:
       "每个镜头片段都保留来源事件。选中片段后，对应的点击或滚动事件会同步高亮。",
     instruction: "点击第一个镜头片段",
     advanceOn: "camera-selected",
   },
   {
+    module: "编辑",
+    badge: "核心功能",
     kind: "action",
     stage: "editor",
     target: "camera-source",
-    title: "人工修正自动结果",
+    title: "编辑：自动结果仍由作者掌控",
     description:
       "自动生成不是最终限制。片段可以移动，左右把手可以调整镜头持续时间。",
     instruction: "拖动片段或右侧把手，释放后继续",
     advanceOn: "camera-edited",
   },
   {
+    module: "编辑",
+    badge: "产品亮点",
     kind: "action",
     stage: "editor",
     target: "canvas-portrait",
-    title: "改成竖屏成片",
+    title: "编辑：一份素材适配横屏和竖屏",
     description:
-      "同一份录制和镜头编辑可以切换为竖屏画布，用于短视频发布。",
+      "同一份录制和镜头编辑可以切换为竖屏画布，用于短视频发布；焦点和可读区域会随画布一起检查。",
     instruction: "点击「9:16」",
   },
   {
-    kind: "complete",
+    module: "编辑",
+    badge: "核心功能",
+    kind: "action",
     stage: "editor",
-    title: "原有核心功能已体验",
+    target: "events-toggle",
+    title: "编辑：事件轨、画布和点击高亮都能独立调整",
     description:
-      "录一次，镜头自动完成；自动结果仍可修改；同一份素材可以适配横屏和竖屏。正式桌面版默认在本机处理，也不会覆盖原始媒体。",
+      "除了镜头片段，作者还可以显示或隐藏事件轨，调整背景、阴影和点击高亮，让教程画面保持清晰。",
+    instruction: "点击「隐藏事件」或「显示事件」",
   },
-];
-
-const AI_HIGHLIGHT_TOUR_STEPS: TourStep[] = [
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "editor",
     target: "director-open",
-    title: "让 AI 理解这段教程",
+    title: "AI 导演：让模型理解这段教程",
     description:
-      "AI 导演不是聊天窗口：它会把录制里的交互、画面变化和 OCR 整理成可审阅的教程目标与镜头计划。",
+      "AI 导演不是聊天窗口：它会从录制里的交互、画面变化和 OCR 整理出教程目标与镜头计划，再交给作者审阅。",
     instruction: "点击「AI 导演审阅」",
   },
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "directorAnalysis",
     target: "analysis-provider",
-    title: "选择模型能力",
+    title: "AI 导演：先选择模型能力和数据边界",
     description:
-      "不同供应商决定是否可以使用关键帧。正式版会保存协议和能力快照；赛事版使用内置配置，不连接网络。",
+      "供应商决定是否使用关键帧。正式版会保存协议和能力快照；当前体验使用内置配置，不连接网络，也不需要 API Key。",
     instruction: "点击「OpenAI」配置卡",
   },
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "directorAnalysis",
     target: "analysis-evidence",
-    title: "只提交可解释证据",
+    title: "AI 导演：先生成可解释的本地证据",
     description:
-      "先在本机生成交互事件、画面变化和 OCR 摘要，再决定哪些关键帧交给模型。原始录屏和音频永不上传。",
+      "先在本机整理交互事件、画面变化和 OCR 摘要，再决定哪些经确认的关键帧交给模型；原始录屏和音频永不上传。",
     instruction: "点击「生成本地证据（模拟）」",
   },
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "directorAnalysis",
     target: "analysis-goal",
-    title: "确认教程目标",
+    title: "AI 导演：模型提出目标，作者确认含义",
     description:
-      "模型先提出目标名称、目标观众和教学摘要，作者确认含义后才会生成导演计划。",
+      "模型先提出目标名称、目标观众和教学摘要，作者确认后才会生成导演计划；AI 不会擅自修改项目。",
     instruction: "点击「推断教程目标（模拟）」",
   },
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "directorAnalysis",
     target: "analysis-plan",
-    title: "生成导演计划",
+    title: "AI 导演：把理解变成可审阅的导演计划",
     description:
       "计划会把教程拆成步骤，给出焦点、缩放倍率、观看风险和每条建议的证据来源。",
     instruction: "点击「确认并生成导演计划」",
   },
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "director",
     target: "director-evidence",
-    title: "点击依据，回到原片",
+    title: "AI 导演：点击依据，回到原片验证判断",
     description:
-      "每条 AI 判断都可以跳回具体时间、交互事件或 OCR 区域。证据光束会把右侧说明、中间画面和底部时间线对齐。",
+      "每条 AI 判断都可以跳回具体时间、交互事件或 OCR 区域。证据光束会把说明、画面和时间线对齐。",
     instruction: "点击第一条「判断依据」",
     advanceOn: "director-evidence",
   },
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "director",
     target: "director-accept",
-    title: "采纳后才成为作者镜头",
+    title: "AI 导演：采纳后才成为作者镜头",
     description:
       "AI 只能提出建议。采纳、修改、拒绝和锁定都由作者决定，采纳后的镜头才进入可撤销的作者编辑。",
     instruction: "点击「采纳」",
     advanceOn: "director-accepted",
   },
   {
+    module: "AI 导演",
+    badge: "创新亮点",
     kind: "action",
     stage: "director",
     target: "director-portrait",
-    title: "分别检查横版和竖版",
+    title: "AI 导演：重新审阅竖版观众视角",
     description:
       "9:16 不是把横版简单缩小：焦点、文字可读性和观看风险都需要重新审阅。",
     instruction: "点击「9:16」",
   },
   {
-    kind: "complete",
+    module: "AI 导演",
+    badge: "核心功能",
+    kind: "action",
     stage: "director",
-    title: "AI 导演创新已体验",
+    target: "director-back",
+    title: "导演：回到编辑，保留作者决定",
     description:
-      "现在看到的是完整差异：录制事件驱动自动缩放，模型从本地证据理解教程目标，作者审阅后才把建议变成镜头，并分别检查横竖版。正式桌面版默认在本机保存项目，也不会覆盖原始媒体。",
-  },
-];
-
-// 推荐路线串联原有功能和新增 AI 导演；两条路线仍可单独进入。
-const HIGHLIGHT_TOUR_STEPS: TourStep[] = [
-  ...LEGACY_HIGHLIGHT_TOUR_STEPS.filter((step) => step.kind !== "complete"),
-  ...AI_HIGHLIGHT_TOUR_STEPS,
-];
-
-const WORKFLOW_TOUR_STEPS: TourStep[] = [
-  {
-    kind: "action",
-    stage: "project",
-    target: "project-start",
-    title: "进入模拟录制",
-    description: "赛事版使用内置示例，不读取本机屏幕、麦克风或文件。",
-    instruction: "点击「从模拟录制开始」",
+      "导演计划不会替代编辑器。完成审阅后回到镜头编辑，确认自动镜头、AI 建议和作者修改在同一份版本里。",
+    instruction: "点击「镜头编辑」",
   },
   {
-    kind: "action",
-    stage: "recordingSetup",
-    target: "record-start",
-    title: "确认录制设置",
-    description: "选择窗口或显示器，并确认声音与鼠标事件选项。",
-    instruction: "点击「开始模拟录制」",
-  },
-  {
-    kind: "action",
-    stage: "recordingActive",
-    target: "record-stop",
-    title: "停止并生成镜头",
-    description: "停止后，内置点击与滚动事件会生成可编辑的镜头片段。",
-    instruction: "点击红色停止按钮",
-  },
-  {
+    module: "导出",
+    badge: "流程闭环",
     kind: "action",
     stage: "editor",
     target: "export-open",
-    title: "进入导出设置",
-    description: "当前镜头、画布和点击高亮会随编辑版本进入导出。",
+    title: "导出：把审阅后的版本交给成片设置",
+    description:
+      "当前镜头、画布、点击高亮和已采纳的 AI 建议一起进入导出设置。",
     instruction: "点击「导出成片」",
   },
   {
+    module: "导出",
+    badge: "流程闭环",
     kind: "action",
     stage: "export",
     target: "export-start",
-    title: "模拟导出结果",
-    description: "浏览器只演示进度和结果结构，不生成或下载本地 MP4 文件。",
+    title: "导出：完成一次可验证的结果闭环",
+    description:
+      "这里会展示导出进度、画布和结果结构；正式桌面版会在本机生成 MP4，不覆盖原始媒体。",
     instruction: "点击「开始模拟导出」",
   },
   {
+    module: "导出",
+    badge: "流程闭环",
     kind: "complete",
     stage: "export",
-    title: "完整流程已走完",
+    title: "SiaoSee 产品导览完成",
     description:
-      "正式桌面版在本机完成录制、事件采集、自动镜头、人工修正和 MP4 导出。赛事版只复现交互结构。",
+      "一条路径已经走完：项目承载教程，录制采集交互，编辑器生成并修正自动镜头，AI 导演从证据提出可审阅计划，作者确认后再导出成片。",
   },
 ];
 
@@ -886,7 +940,7 @@ function EditorView({ onExport, onDirector }: { onExport: () => void; onDirector
             <summary><Keyboard size={16} />快捷键</summary>
             <div><kbd>Space</kbd> 播放/暂停<br /><kbd>←</kbd><kbd>→</kbd> 移动播放头</div>
           </details>
-          <Button onClick={() => setEventsVisible((value) => !value)}>
+          <Button data-tour="events-toggle" onClick={() => setEventsVisible((value) => !value)}>
             <MousePointer2 size={15} />
             {eventsVisible ? "隐藏事件" : "显示事件"}
           </Button>
@@ -1486,20 +1540,12 @@ function OnboardingTour({
   onClose: () => void;
   onStageChange: (stage: Stage) => void;
 }) {
-  const [mode, setMode] = useState<TourMode>("chooser");
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<TourTargetRect | null>(null);
   const [cardSize, setCardSize] = useState<TourCardSize>({ width: 360, height: 260 });
   const cardRef = useRef<HTMLElement | null>(null);
-  const steps =
-    mode === "highlights"
-      ? HIGHLIGHT_TOUR_STEPS
-      : mode === "legacy"
-        ? LEGACY_HIGHLIGHT_TOUR_STEPS
-        : mode === "ai"
-          ? AI_HIGHLIGHT_TOUR_STEPS
-          : WORKFLOW_TOUR_STEPS;
-  const step = mode === "chooser" ? null : steps[stepIndex];
+  const steps = PRODUCT_TOUR_STEPS;
+  const step = steps[stepIndex];
   const isComplete = step?.kind === "complete";
   const isInfo = step?.kind === "info";
 
@@ -1558,14 +1604,58 @@ function OnboardingTour({
           hasRequestedScroll = true;
           if (typeof target.scrollIntoView === "function") {
             const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+            const isMobile = window.innerWidth <= 760;
+            // Centering a target on a small viewport can place it under the
+            // taller tour card. Keep an already-visible control in place on
+            // mobile; desktop retains the existing centered presentation.
             target.scrollIntoView({
-              block: "center",
+              block: isMobile ? "nearest" : "center",
               inline: "center",
-              behavior: reduceMotion ? "auto" : "smooth",
+              behavior: reduceMotion || isMobile ? "auto" : "smooth",
             });
           }
           if (step.kind === "action") {
             window.setTimeout(() => target?.focus({ preventScroll: true }), 0);
+          }
+        }
+
+        if (window.innerWidth <= 760) {
+          const cardHeight = cardRef.current?.getBoundingClientRect().height ?? cardSize.height;
+          const sheetTop = Math.max(16, window.innerHeight - cardHeight - 80);
+          const sheetBottom = sheetTop - 16;
+          const topSheetBottom = 68 + cardHeight;
+          const topSheetTop = topSheetBottom + 16;
+          const railHeight = document.querySelector<HTMLElement>(".rail")?.getBoundingClientRect().height ?? 0;
+          const viewportTop = 64;
+          const viewportBottom = window.innerHeight - Math.max(8, railHeight + 8);
+          const rect = target.getBoundingClientRect();
+          const isAlreadySafe =
+            rect.top >= viewportTop &&
+            rect.bottom <= viewportBottom &&
+            (rect.bottom <= sheetBottom || rect.top >= topSheetTop);
+
+          if (!isAlreadySafe) {
+            const scrollMax = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            const currentScroll = window.scrollY;
+            const minDelta = -currentScroll;
+            const maxDelta = Math.max(minDelta, scrollMax - currentScroll);
+            const candidates = [
+              rect.bottom - Math.min(viewportBottom, sheetBottom),
+              rect.top - Math.max(viewportTop, topSheetTop),
+            ].map((delta) => clamp(delta, minDelta, maxDelta));
+            const score = (delta: number) => {
+              const nextTop = rect.top - delta;
+              const nextBottom = rect.bottom - delta;
+              const viewportOverflow =
+                Math.max(0, viewportTop - nextTop) + Math.max(0, nextBottom - viewportBottom);
+              const topOverlap = Math.max(0, Math.min(nextBottom, topSheetBottom) - Math.max(nextTop, 68));
+              const bottomOverlap = Math.max(0, Math.min(nextBottom, window.innerHeight) - Math.max(nextTop, sheetTop));
+              return viewportOverflow * 1000 + Math.min(topOverlap, bottomOverlap) * 10 + Math.abs(delta) * 0.01;
+            };
+            const nudge = candidates.sort((a, b) => score(a) - score(b))[0];
+            if (typeof nudge === "number" && Math.abs(nudge) > 1) {
+              window.scrollBy({ top: nudge, behavior: "auto" });
+            }
           }
         }
 
@@ -1600,7 +1690,7 @@ function OnboardingTour({
         else target.removeAttribute("aria-describedby");
       }
     };
-  }, [step?.kind, step?.target, stepIndex]);
+  }, [cardSize.height, step?.kind, step?.target, stepIndex]);
 
   useEffect(() => {
     if (!step?.target || step.kind !== "action") return;
@@ -1657,13 +1747,7 @@ function OnboardingTour({
       resizeObserver?.disconnect();
       window.removeEventListener("resize", measureCard);
     };
-  }, [mode, stepIndex]);
-
-  const chooseMode = (nextMode: Exclude<TourMode, "chooser">) => {
-    setMode(nextMode);
-    setStepIndex(0);
-    onStageChange(nextMode === "workflow" ? "project" : "editor");
-  };
+  }, [stepIndex]);
 
   const moveToStep = (nextIndex: number) => {
     const boundedIndex = clamp(nextIndex, 0, steps.length - 1);
@@ -1672,18 +1756,13 @@ function OnboardingTour({
   };
 
   const goBack = () => {
-    if (stepIndex === 0) {
-      setMode("chooser");
-      setStepIndex(0);
-      onStageChange("project");
-      return;
-    }
+    if (stepIndex === 0) return;
     moveToStep(stepIndex - 1);
   };
 
   const cardPosition = targetRect ? getTourCardPosition(targetRect, cardSize) : null;
   const spotlight = targetRect ? getTourSpotlight(targetRect) : null;
-  const isCentered = mode === "chooser" || isComplete || !spotlight;
+  const isCentered = isComplete || !spotlight;
   const stepCount = steps.filter((item) => item.kind !== "complete").length;
 
   return (
@@ -1740,111 +1819,66 @@ function OnboardingTour({
       >
         <header className="tour-card-header">
           <span className="tour-progress">
-            {mode === "chooser"
-              ? "功能导览"
-              : isComplete
-                ? "导览完成"
-                : `${
-                    mode === "highlights"
-                      ? "完整亮点"
-                      : mode === "legacy"
-                        ? "原有功能"
-                        : mode === "ai"
-                          ? "AI 导演"
-                          : "完整流程"
-                  } ${stepIndex + 1} / ${stepCount}`}
+            {isComplete
+              ? "导览完成"
+              : `${step?.module ?? "产品导览"} ${stepIndex + 1} / ${stepCount}`}
           </span>
           <button className="tour-close" aria-label="关闭功能导览" onClick={onClose}>
             <X size={17} aria-hidden="true" />
           </button>
         </header>
 
-        {mode === "chooser" ? (
-          <>
-            <div className="tour-card-body">
-              <span className="tour-icon" aria-hidden="true">
-                <Sparkles size={19} />
-              </span>
-              <div>
-                <h2 id="tour-title">先看 SiaoSee 有什么不同</h2>
-                <p id="tour-description">
-                  原有自动镜头导览会保留；新增的 AI 导演审阅也单独列为创新亮点。可以串联体验，也可以只看其中一条。
-                </p>
+        <>
+          <div className="tour-card-body">
+            <span className="tour-icon" aria-hidden="true">
+              {isComplete ? <Check size={19} /> : step?.module === "AI 导演" ? <Sparkles size={19} /> : <CircleHelp size={19} />}
+            </span>
+            <div>
+              <div className="tour-step-meta">
+                <span>{step?.module}</span>
+                {step?.badge ? <strong data-badge={step.badge}>{step.badge}</strong> : null}
               </div>
+              <h2 id="tour-title">{step?.title}</h2>
+              <p id="tour-description">{step?.description}</p>
             </div>
-            <div className="tour-route-list">
-              <button className="tour-route is-recommended" autoFocus onClick={() => chooseMode("highlights")}>
-                <span><Sparkles size={17} />核心亮点导览</span>
-                <small>原有功能 + AI 导演 · 约 90 秒</small>
-                <strong>推荐</strong>
-              </button>
-              <button className="tour-route" onClick={() => chooseMode("legacy")}>
-                <span><WandSparkles size={17} />原有功能导览</span>
-                <small>保留：自动镜头、镜头依据、手动修正、横竖屏</small>
-                <strong>保留</strong>
-              </button>
-              <button className="tour-route" onClick={() => chooseMode("ai")}>
-                <span><Sparkles size={17} />AI 导演创新导览</span>
-                <small>新增：本地证据 → 教程目标 → 导演计划 → 作者审阅</small>
-                <strong>新增亮点</strong>
-              </button>
-              <button className="tour-route" onClick={() => chooseMode("workflow")}>
-                <span><CircleDot size={17} />完整操作流程</span>
-                <small>模拟录制、编辑和导出</small>
-              </button>
+          </div>
+
+          {step?.module === "总览" ? (
+            <div className="tour-module-map" aria-label="四个产品模块">
+              {(["项目", "录制", "编辑", "导演"] as const).map((module, index) => (
+                <span key={module}><b>0{index + 1}</b>{module}</span>
+              ))}
             </div>
-            <button className="tour-skip" onClick={onClose}>关闭导览</button>
-          </>
-        ) : (
-          <>
-            <div className="tour-card-body">
-              <span className="tour-icon" aria-hidden="true">
-                {isComplete ? <Check size={19} /> : <CircleHelp size={19} />}
-              </span>
-              <div>
-                <h2 id="tour-title">{step?.title}</h2>
-                <p id="tour-description">{step?.description}</p>
-              </div>
+          ) : null}
+
+          {step?.instruction ? (
+            <div className="tour-instruction">
+              <MousePointer2 size={15} aria-hidden="true" />
+              <span>{step.instruction}</span>
             </div>
+          ) : null}
 
-            {step?.instruction ? (
-              <div className="tour-instruction">
-                <MousePointer2 size={15} aria-hidden="true" />
-                <span>{step.instruction}</span>
-              </div>
-            ) : null}
+          {isComplete ? (
+            <div className="tour-actions">
+              <Button variant="primary" autoFocus onClick={onClose}>继续自由体验</Button>
+            </div>
+          ) : null}
 
-            {isComplete ? (
-              <div className="tour-actions">
-                <Button variant="primary" autoFocus onClick={onClose}>继续自由体验</Button>
-                {mode === "highlights" ? (
-                  <Button variant="ghost" onClick={() => chooseMode("workflow")}>再看完整流程</Button>
-                ) : null}
-                {mode === "legacy" ? (
-                  <Button variant="ghost" onClick={() => chooseMode("ai")}>再看 AI 导演创新</Button>
-                ) : null}
-                {mode === "ai" ? (
-                  <Button variant="ghost" onClick={() => chooseMode("legacy")}>回看原有功能</Button>
-                ) : null}
-              </div>
-            ) : null}
+          {isInfo ? (
+            <div className="tour-actions">
+              {stepIndex > 0 ? <Button variant="ghost" onClick={goBack}>上一步</Button> : null}
+              <Button variant="primary" autoFocus onClick={() => moveToStep(stepIndex + 1)}>下一步</Button>
+            </div>
+          ) : null}
 
-            {isInfo ? (
-              <div className="tour-actions">
-                <Button variant="ghost" onClick={goBack}>上一步</Button>
-                <Button variant="primary" autoFocus onClick={() => moveToStep(stepIndex + 1)}>下一步</Button>
-              </div>
-            ) : null}
+          {step?.kind === "action" ? (
+            <div className="tour-actions tour-actions-secondary">
+              {stepIndex > 0 ? <Button variant="ghost" onClick={goBack}>上一步</Button> : null}
+            </div>
+          ) : null}
 
-            {step?.kind === "action" ? (
-              <div className="tour-actions tour-actions-secondary">
-                <Button variant="ghost" onClick={goBack}>上一步</Button>
-              </div>
-            ) : null}
-
-            {!isComplete ? <button className="tour-skip" onClick={onClose}>关闭导览</button> : null}
-          </>
-        )}
+          {!isComplete ? <button className="tour-skip" onClick={onClose}>关闭导览</button> : null}
+        </>
       </section>
     </div>
   );

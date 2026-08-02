@@ -293,7 +293,7 @@ export function DirectorWorkspaceView({ onBack, onApplied }: DirectorWorkspaceVi
   return (
     <section className="director-workspace workspace-stage" aria-label="AI 导演审阅">
       <header className="director-commandbar">
-        <button className="director-back" onClick={onBack}><ChevronRight size={16} className="director-back-icon" />镜头编辑</button>
+        <button className="director-back" data-tour="director-back" onClick={onBack}><ChevronRight size={16} className="director-back-icon" />镜头编辑</button>
         <div className="director-title">
           <span><Sparkles size={15} />AI 教程导演</span>
           <strong>{directorDemoPlan.goal.title}</strong>
