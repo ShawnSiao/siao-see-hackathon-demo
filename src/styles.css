@@ -4052,6 +4052,177 @@ input:focus-visible {
   }
 }
 
+/* 手机和平板：边界说明进入文档流，避免盖住页面标题和导演工作台。 */
+@media (max-width: 900px) {
+  .demo-boundary {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    width: calc(100% - 20px);
+    max-width: none;
+    margin: 8px 10px 0;
+    padding: 6px 8px;
+    transform: none;
+    justify-content: flex-start;
+  }
+
+  .view-page {
+    padding-top: 40px;
+  }
+
+  .editor-view {
+    padding-top: 8px;
+  }
+
+  .director-analysis {
+    padding-top: 16px;
+  }
+
+  .editor-commandbar {
+    min-height: 112px;
+    height: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px 10px;
+  }
+
+  .editor-commandbar > div:first-child {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .editor-commandbar > div:first-child .section-kicker {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  .editor-commandbar > div:first-child strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .editor-commandbar .command-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 6px;
+  }
+
+  .editor-commandbar .command-actions .ui-button {
+    min-width: 0;
+    min-height: 44px;
+    justify-content: center;
+    padding: 6px 4px;
+    font-size: 10px;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .editor-main {
+    height: calc(100vh - var(--topbar-height) - 39px - 8px - 112px - 226px);
+    min-height: 350px;
+  }
+
+  .preview-stage {
+    place-items: start center;
+    padding: 14px 10px 8px;
+  }
+
+  .director-commandbar {
+    min-height: 114px;
+    padding: 8px 9px;
+  }
+
+  .director-title {
+    order: 1;
+    flex: 1 1 calc(100% - 145px);
+  }
+
+  .director-title strong {
+    font-size: 14px;
+  }
+
+  .director-command-actions {
+    min-height: 44px;
+    gap: 6px;
+  }
+
+  .director-command-actions > .ui-button,
+  .audience-switch {
+    min-height: 44px;
+  }
+
+  .audience-switch button {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 760px) {
+  .rail {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .rail-button {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  .view-page {
+    padding-top: 34px;
+  }
+
+  .editor-main {
+    height: calc(100vh - var(--topbar-height) - 39px - 8px - 112px - 210px - 68px);
+    min-height: 330px;
+  }
+
+  .recording-setup,
+  .export-view {
+    padding-bottom: 96px;
+  }
+
+  .recording-start-actions,
+  .export-actions {
+    position: sticky;
+    top: calc(100vh - 164px);
+    z-index: 16;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 10px 28px var(--black-44);
+  }
+
+  .recording-start-actions {
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .recording-start-actions .ui-button,
+  .export-actions .ui-button {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+  }
+
+  .export-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .evidence-beam {
     animation: none;

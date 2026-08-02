@@ -389,6 +389,7 @@ function Topbar({
         </Button>
         <a
           className="ui-button github-link"
+          aria-label="打开赛事版源代码"
           href="https://github.com/ShawnSiao/siao-see-hackathon-demo"
           target="_blank"
           rel="noreferrer"

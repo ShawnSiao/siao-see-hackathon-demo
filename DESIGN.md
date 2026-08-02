@@ -667,74 +667,61 @@ body {
 |---|---:|---|
 | Wide Desktop | `>= 1440px` | 完整三栏编辑器，预览区优先扩展 |
 | Desktop | `1024px–1439px` | `180px / 1fr / 220px` 编辑器 |
-| Tablet | `700px–1023px` | 检查器移到预览下方，时间线保持横向滚动 |
-| Mobile | `< 700px` | 顶栏保留；左侧导航变为底部导航；编辑器按「预览、镜头、检查器、时间线」顺序纵向排列 |
+| Tablet | `760px–1023px` | 检查器移到预览下方，时间线保持横向滚动；赛事边界说明进入文档流，不遮挡页面标题 |
+| Mobile | `< 760px` | 顶栏保留；左侧导航变为底部导航；编辑器工具栏上下分层，导演工作台显示标题后再显示操作；录制/导出主操作在滚动到操作区后吸附 |
 
 **Touch Targets**：最小 `44px × 44px`。  
 **Collapsing Strategy**：不缩小文字硬挤。时间线和复杂控件允许局部横向滚动，主页面不得出现横向溢出。
 
+手机端的赛事边界说明不再覆盖内容，而是作为页面首段进入文档流。编辑器主操作按钮保持至少 `44px` 触摸高度并分成标题行、操作行；导演审阅保留「标题 → 画布 → 建议」顺序。录制和导出页面的关键动作在滚动到操作区后吸附在底部导航上方，避免主按钮藏在首屏之外。
+
 ```css
-@media (max-width: 1023px) {
-  .editor-main {
-    grid-template-columns: 180px minmax(360px, 1fr);
-    overflow: auto;
+@media (max-width: 900px) {
+  .demo-boundary {
+    position: relative;
+    margin: 8px 10px 0;
   }
 
-  .editor-main .inspector {
-    grid-column: 1 / -1;
+  .editor-commandbar,
+  .director-commandbar {
+    min-height: 112px;
+  }
+
+  .editor-main {
+    height: calc(100vh - 56px - 39px - 8px - 112px - 226px);
+  }
+
+  .director-main {
+    grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 699px) {
-  .app-shell {
-    grid-template: 56px minmax(0, 1fr) 64px / 1fr;
-  }
-
+@media (max-width: 759px) {
   .rail {
     position: fixed;
-    z-index: 20;
+    z-index: 40;
     right: 0;
     bottom: 0;
     left: 0;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     width: auto;
-    height: 64px;
-    border-top: 1px solid var(--border-subtle);
+    height: 68px;
+    border-top: 1px solid var(--line);
     border-right: 0;
   }
 
   .editor-view {
-    display: block;
-    height: auto;
-    min-height: 0;
+    padding-top: 8px;
   }
 
   .editor-main {
-    display: flex;
-    flex-direction: column;
-    overflow: visible;
+    height: calc(100vh - 56px - 39px - 8px - 112px - 210px - 68px);
+    min-height: 330px;
   }
 
-  .preview-stack {
-    min-height: 360px;
-    order: 1;
-  }
-
-  .scene-list {
-    order: 2;
-  }
-
-  .inspector {
-    order: 3;
-  }
-
-  .timeline {
-    min-width: 720px;
-  }
-
-  .timeline-scroll {
-    overflow-x: auto;
+  .recording-start-actions,
+  .export-actions {
+    position: sticky;
+    top: calc(100vh - 164px);
   }
 }
 ```
