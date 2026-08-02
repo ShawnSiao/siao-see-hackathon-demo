@@ -69,7 +69,7 @@ const TOUR_STORAGE_KEY = "siaosee-hackathon-tour-v2";
 const CAMERA_SELECTED_EVENT = "siaosee:camera-selected";
 const CAMERA_EDITED_EVENT = "siaosee:camera-edited";
 
-type TourMode = "chooser" | "highlights" | "workflow";
+type TourMode = "chooser" | "highlights" | "legacy" | "ai" | "workflow";
 type TourAdvance = "click" | "camera-selected" | "camera-edited" | "director-accepted" | "director-evidence";
 
 type TourStep = {
@@ -82,7 +82,7 @@ type TourStep = {
   advanceOn?: TourAdvance;
 };
 
-const HIGHLIGHT_TOUR_STEPS: TourStep[] = [
+const LEGACY_HIGHLIGHT_TOUR_STEPS: TourStep[] = [
   {
     kind: "action",
     stage: "editor",
@@ -130,6 +130,25 @@ const HIGHLIGHT_TOUR_STEPS: TourStep[] = [
     instruction: "拖动片段或右侧把手，释放后继续",
     advanceOn: "camera-edited",
   },
+  {
+    kind: "action",
+    stage: "editor",
+    target: "canvas-portrait",
+    title: "改成竖屏成片",
+    description:
+      "同一份录制和镜头编辑可以切换为竖屏画布，用于短视频发布。",
+    instruction: "点击「9:16」",
+  },
+  {
+    kind: "complete",
+    stage: "editor",
+    title: "原有核心功能已体验",
+    description:
+      "录一次，镜头自动完成；自动结果仍可修改；同一份素材可以适配横屏和竖屏。正式桌面版默认在本机处理，也不会覆盖原始媒体。",
+  },
+];
+
+const AI_HIGHLIGHT_TOUR_STEPS: TourStep[] = [
   {
     kind: "action",
     stage: "editor",
@@ -207,10 +226,16 @@ const HIGHLIGHT_TOUR_STEPS: TourStep[] = [
   {
     kind: "complete",
     stage: "director",
-    title: "从录屏到导演计划",
+    title: "AI 导演创新已体验",
     description:
       "现在看到的是完整差异：录制事件驱动自动缩放，模型从本地证据理解教程目标，作者审阅后才把建议变成镜头，并分别检查横竖版。正式桌面版默认在本机保存项目，也不会覆盖原始媒体。",
   },
+];
+
+// 推荐路线串联原有功能和新增 AI 导演；两条路线仍可单独进入。
+const HIGHLIGHT_TOUR_STEPS: TourStep[] = [
+  ...LEGACY_HIGHLIGHT_TOUR_STEPS.filter((step) => step.kind !== "complete"),
+  ...AI_HIGHLIGHT_TOUR_STEPS,
 ];
 
 const WORKFLOW_TOUR_STEPS: TourStep[] = [
@@ -1466,7 +1491,14 @@ function OnboardingTour({
   const [targetRect, setTargetRect] = useState<TourTargetRect | null>(null);
   const [cardSize, setCardSize] = useState<TourCardSize>({ width: 360, height: 260 });
   const cardRef = useRef<HTMLElement | null>(null);
-  const steps = mode === "highlights" ? HIGHLIGHT_TOUR_STEPS : WORKFLOW_TOUR_STEPS;
+  const steps =
+    mode === "highlights"
+      ? HIGHLIGHT_TOUR_STEPS
+      : mode === "legacy"
+        ? LEGACY_HIGHLIGHT_TOUR_STEPS
+        : mode === "ai"
+          ? AI_HIGHLIGHT_TOUR_STEPS
+          : WORKFLOW_TOUR_STEPS;
   const step = mode === "chooser" ? null : steps[stepIndex];
   const isComplete = step?.kind === "complete";
   const isInfo = step?.kind === "info";
@@ -1630,7 +1662,7 @@ function OnboardingTour({
   const chooseMode = (nextMode: Exclude<TourMode, "chooser">) => {
     setMode(nextMode);
     setStepIndex(0);
-    onStageChange(nextMode === "highlights" ? "editor" : "project");
+    onStageChange(nextMode === "workflow" ? "project" : "editor");
   };
 
   const moveToStep = (nextIndex: number) => {
@@ -1712,7 +1744,15 @@ function OnboardingTour({
               ? "功能导览"
               : isComplete
                 ? "导览完成"
-                : `${mode === "highlights" ? "核心亮点" : "完整流程"} ${stepIndex + 1} / ${stepCount}`}
+                : `${
+                    mode === "highlights"
+                      ? "完整亮点"
+                      : mode === "legacy"
+                        ? "原有功能"
+                        : mode === "ai"
+                          ? "AI 导演"
+                          : "完整流程"
+                  } ${stepIndex + 1} / ${stepCount}`}
           </span>
           <button className="tour-close" aria-label="关闭功能导览" onClick={onClose}>
             <X size={17} aria-hidden="true" />
@@ -1728,15 +1768,25 @@ function OnboardingTour({
               <div>
                 <h2 id="tour-title">先看 SiaoSee 有什么不同</h2>
                 <p id="tour-description">
-                  推荐先体验自动镜头、镜头依据、人工修正和横竖屏适配。也可以按普通操作顺序走完整流程。
+                  原有自动镜头导览会保留；新增的 AI 导演审阅也单独列为创新亮点。可以串联体验，也可以只看其中一条。
                 </p>
               </div>
             </div>
             <div className="tour-route-list">
               <button className="tour-route is-recommended" autoFocus onClick={() => chooseMode("highlights")}>
                 <span><Sparkles size={17} />核心亮点导览</span>
-                <small>约 60 秒 · 直接体验差异功能</small>
+                <small>原有功能 + AI 导演 · 约 90 秒</small>
                 <strong>推荐</strong>
+              </button>
+              <button className="tour-route" onClick={() => chooseMode("legacy")}>
+                <span><WandSparkles size={17} />原有功能导览</span>
+                <small>保留：自动镜头、镜头依据、手动修正、横竖屏</small>
+                <strong>保留</strong>
+              </button>
+              <button className="tour-route" onClick={() => chooseMode("ai")}>
+                <span><Sparkles size={17} />AI 导演创新导览</span>
+                <small>新增：本地证据 → 教程目标 → 导演计划 → 作者审阅</small>
+                <strong>新增亮点</strong>
               </button>
               <button className="tour-route" onClick={() => chooseMode("workflow")}>
                 <span><CircleDot size={17} />完整操作流程</span>
@@ -1769,6 +1819,12 @@ function OnboardingTour({
                 <Button variant="primary" autoFocus onClick={onClose}>继续自由体验</Button>
                 {mode === "highlights" ? (
                   <Button variant="ghost" onClick={() => chooseMode("workflow")}>再看完整流程</Button>
+                ) : null}
+                {mode === "legacy" ? (
+                  <Button variant="ghost" onClick={() => chooseMode("ai")}>再看 AI 导演创新</Button>
+                ) : null}
+                {mode === "ai" ? (
+                  <Button variant="ghost" onClick={() => chooseMode("legacy")}>回看原有功能</Button>
                 ) : null}
               </div>
             ) : null}

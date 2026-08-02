@@ -77,6 +77,11 @@ describe("App", () => {
     });
 
     expect(
+      await screen.findByRole("dialog", { name: "改成竖屏成片" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "9:16" }));
+
+    expect(
       await screen.findByRole("dialog", { name: "让 AI 理解这段教程" }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "AI 导演审阅" }));
@@ -102,9 +107,44 @@ describe("App", () => {
     expect(screen.getByRole("dialog", { name: "分别检查横版和竖版" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "9:16" }));
 
-    expect(screen.getByRole("dialog", { name: "从录屏到导演计划" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "AI 导演创新已体验" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "继续自由体验" }));
     expect(window.localStorage.getItem("siaosee-hackathon-tour-v2")).toBe("complete");
+  });
+
+  it("keeps the original feature tour as its own route", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /原有功能导览/ }));
+    expect(screen.getByRole("dialog", { name: "播放自动镜头" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "播放预览" }));
+    await user.click(screen.getByRole("button", { name: "原始画面" }));
+    await user.click(screen.getByRole("button", { name: "强调" }));
+    await user.click(document.querySelector<HTMLElement>('[data-tour="camera-source"]')!);
+    act(() => {
+      window.dispatchEvent(new CustomEvent("siaosee:camera-edited"));
+    });
+    expect(
+      await screen.findByRole("dialog", { name: "改成竖屏成片" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "9:16" }));
+
+    expect(screen.getByRole("dialog", { name: "原有核心功能已体验" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "再看 AI 导演创新" }));
+    expect(screen.getByRole("dialog", { name: "让 AI 理解这段教程" })).toBeInTheDocument();
+  });
+
+  it("exposes the new AI Director guide as a separate highlight route", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /AI 导演创新导览/ }));
+    expect(screen.getByRole("dialog", { name: "让 AI 理解这段教程" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "画面编辑" })).toBeInTheDocument();
   });
 
   it("keeps the complete recording workflow as a separate guide route", async () => {
